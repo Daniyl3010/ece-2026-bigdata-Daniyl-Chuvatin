@@ -10,3 +10,5 @@ delete.json
 *.bin
 *.env
 delete.json
+*.duckdb
+init.sql
