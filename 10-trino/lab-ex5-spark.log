@@ -1,0 +1,32 @@
+# Lab Trino ex. 5 (Spark) - Thu Nov 26 11:25:04 AM UTC 2026
+
+$ spark-submit --master local[2] --driver-memory 512m --packages $ICEBERG_PACKAGE lab_polaris.py trino-ex5 2>&1 | grep -vE "WARN|INFO|Ivy|:: |found org|downloading|artifacts|confs:|^\s*$|\-\-\-\-|module|default|SLF4J"
+The jars for the packages stored in: /home/onyxia/.ivy2.5.2/jars
+org.apache.iceberg#iceberg-spark-runtime-4.1_2.13 added as a dependency
+	|       conf       | number| search|dwnlded|evicted|| number|dwnlded|
+Polaris principal: dev
+fs.s3.impl: org.apache.hadoop.fs.s3a.S3AFileSystem
+===== Module 10 - exercise 5: orders_by_state_month computed by Spark through Polaris =====
+> SHOW TABLES IN polaris.gold
+|namespace|tableName                 |isTemporary|
+|gold     |product_counts            |false      |
+|gold     |orders_by_state_month     |false      |
+|gold     |user_activity             |false      |
+|gold     |top_products              |false      |
+|gold     |dim_user                  |false      |
+|gold     |dim_product               |false      |
+|gold     |dim_date                  |false      |
+|gold     |fact_orders               |false      |
+|gold     |orders_by_state_month_part|false      |
+|gold     |cohorts                   |false      |
+> SELECT count(*) AS spark_rows, sum(orders) AS spark_orders, sum(units) AS spark_units FROM spark_agg
+|spark_rows|spark_orders|spark_units|
+|50        |2829        |8615       |
+> SELECT count(*) AS trino_rows, sum(orders) AS trino_orders, sum(units) AS trino_units FROM polaris.gold.orders_by_state_month
+|trino_rows|trino_orders|trino_units|
+|50        |2830        |8617       |
+> SELECT count(*) AS rows_differing FROM ( (SELECT state, orders, units, buyers FROM spark_agg EXCEPT SELECT state, orders, units, buyers FROM polaris.g
+|rows_differing|
+|2             |
+[exit=0]
+# END

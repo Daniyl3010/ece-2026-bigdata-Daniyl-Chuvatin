@@ -1,0 +1,251 @@
+# Lab Polaris deployment - Thu Nov 26 10:53:16 AM UTC 2026
+
+$ kubectl get resourcequota -o wide | cut -c1-200
+NAME           REQUEST                                                                                          LIMIT                                        AGE
+onyxia-quota   count/pods: 1/8, requests.cpu: 200m/1, requests.memory: 400Mi/1Gi, requests.storage: 10Gi/20Gi   limits.cpu: 2/4, limits.memory: 2000Mi/4Gi   63d
+[exit=0]
+
+
+### lab block 1
+$ mkdir -p polaris/deployment/templates
+$ # Chart.yaml
+$ cat <<'YAML' >polaris/deployment/Chart.yaml
+$ apiVersion: v2
+$ name: polaris
+$ version: 1.8.0
+$ dependencies:
+$ # values.yaml
+$ cat <<'YAML' >polaris/deployment/values.yaml
+$ postgresql:
+$ 
+$ polaris:
+
+### lab block 2
+$ GIT_REPO_NAME=ece-2026-bigdata-Daniyl-Chuvatin
+$ export LAB_BUCKET_NAME="$KUBERNETES_NAMESPACE"
+$ export POLARIS_URI="http://polaris:8181"
+$ export POLARIS_MGMT_URI="http://polaris-mgmt:8182"
+$ export POLARIS_CATALOG="$LAB_BUCKET_NAME"
+$ export API="$POLARIS_URI/api/management/v1"
+$ echo "$LAB_BUCKET_NAME"
+$ 
+user-d-chuvatin-ece
+
+### lab block 3
+$ aws s3 --profile 'default' ls "s3://$LAB_BUCKET_NAME/bronze/"
+$ #> 2026-09-14 11:02:10     331568 orders.csv
+$ #> 2026-09-14 11:02:09       7351 users.csv
+$ 
+2026-11-26 08:53:56     331568 orders.csv
+2026-11-26 08:53:51       7351 users.csv
+
+### lab block 4
+$ kubectl create configmap polaris-config \
+$ 
+configmap/polaris-config created
+
+### lab block 5
+$ kubectl create secret generic polaris-credential \
+$ 
+secret/polaris-credential created
+
+### lab block 6
+$ kubectl create secret generic polaris-s3 \
+$ 
+secret/polaris-s3 created
+
+### lab block 7
+$ helm repo add polaris https://downloads.apache.org/polaris/helm-chart
+$ helm repo update
+$ helm dependency update polaris/deployment
+$ helm upgrade --install polaris polaris/deployment --wait
+$ 
+"polaris" has been added to your repositories
+Hang tight while we grab the latest from your chart repositories...
+...Successfully got an update from the "polaris" chart repository
+Update Complete. ⎈Happy Helming!⎈
+Hang tight while we grab the latest from your chart repositories...
+...Successfully got an update from the "polaris" chart repository
+Update Complete. ⎈Happy Helming!⎈
+Saving 2 charts
+Downloading polaris from repo https://downloads.apache.org/polaris/helm-chart
+Downloading postgresql from repo oci://registry-1.docker.io/bitnamicharts
+Pulled: registry-1.docker.io/bitnamicharts/postgresql:18.12.15
+Digest: sha256:8ab742fa91169b2c317a0ffa061d279d4964a45850408a319c764b3798242ba2
+Deleting outdated charts
+Release "polaris" does not exist. Installing it now.
+NAME: polaris
+LAST DEPLOYED: Thu Nov 26 10:53:21 2026
+NAMESPACE: user-d-chuvatin-ece
+STATUS: deployed
+REVISION: 1
+DESCRIPTION: Install complete
+TEST SUITE: None
+
+### lab block 8
+$ curl -s http://polaris-mgmt:8182/q/health
+$ #> {
+$ #>     "status": "UP",
+$ 
+{
+    "status": "UP",
+    "checks": [
+        {
+            "name": "Database connections health check",
+            "status": "UP",
+            "data": {
+                "<default>": "UP"
+            }
+        },
+        {
+            "name": "MongoDB connection health check",
+            "status": "UP"
+        }
+    ]
+}
+
+### lab block 9
+$ kubectl logs job/polaris-bootstrap \
+$ set -a; . /home/onyxia/.polaris-credentials.env; set +a
+$ echo $POLARIS_DEV_CREDENTIAL
+$ #> ccfc...:c72bfea3e8619...
+$ echo $POLARIS_ANALYST_CREDENTIAL
+$ #> e9c2...:48db20d1d282a...
+$ 
+
+$ bash advanced.sh
+{
+  "catalogs": [
+    {
+      "type": "INTERNAL",
+      "name": "user-d-chuvatin-ece",
+      "properties": {
+        "default-base-location": "s3://user-d-chuvatin-ece/warehouse/"
+      },
+      "createTimestamp": 1795690578749,
+      "lastUpdateTimestamp": 1795690578749,
+      "entityVersion": 1,
+      "storageConfigInfo": {
+        "allowedKmsKeys": [],
+        "encryptionKeys": [],
+        "decryptionKeys": [],
+        "region": "us-east-1",
+        "endpoint": "https://s3.seaweedfs.adm.adaltas.cloud",
+        "stsUnavailable": true,
+        "endpointInternal": "https://s3.seaweedfs.adm.adaltas.cloud",
+        "pathStyleAccess": true,
+        "storageType": "S3",
+        "allowedLocations": [
+          "s3://user-d-chuvatin-ece/warehouse/"
+        ]
+      }
+    }
+  ]
+}
+{
+  "principals": [
+    {
+      "name": "root",
+      "clientId": "root",
+      "properties": {},
+      "createTimestamp": 1795690473949,
+      "lastUpdateTimestamp": 1795690473949,
+      "entityVersion": 1
+    },
+    {
+      "name": "analyst",
+      "clientId": "191877a0c70e3db5",
+      "properties": {},
+      "createTimestamp": 1795690575124,
+      "lastUpdateTimestamp": 1795690575124,
+      "entityVersion": 1
+    },
+    {
+      "name": "dev",
+      "clientId": "e5d6a8ce9ecf081e",
+      "properties": {},
+      "createTimestamp": 1795690574152,
+      "lastUpdateTimestamp": 1795690574152,
+      "entityVersion": 1
+    }
+  ]
+}
+{
+  "roles": [
+    {
+      "name": "service_admin",
+      "federated": false,
+      "properties": {},
+      "createTimestamp": 1795690475581,
+      "lastUpdateTimestamp": 1795690475581,
+      "entityVersion": 1
+    },
+    {
+      "name": "data_analyst",
+      "federated": false,
+      "properties": {},
+      "createTimestamp": 1795690576425,
+      "lastUpdateTimestamp": 1795690576425,
+      "entityVersion": 1
+    },
+    {
+      "name": "data_engineer",
+      "federated": false,
+      "properties": {},
+      "createTimestamp": 1795690575832,
+      "lastUpdateTimestamp": 1795690575832,
+      "entityVersion": 1
+    }
+  ]
+}
+{
+  "roles": [
+    {
+      "name": "catalog_contributor",
+      "properties": {},
+      "createTimestamp": 1795690580229,
+      "lastUpdateTimestamp": 1795690580229,
+      "entityVersion": 1
+    },
+    {
+      "name": "catalog_admin",
+      "properties": {},
+      "createTimestamp": 1795690578839,
+      "lastUpdateTimestamp": 1795690578839,
+      "entityVersion": 1
+    },
+    {
+      "name": "catalog_reader",
+      "properties": {},
+      "createTimestamp": 1795690580752,
+      "lastUpdateTimestamp": 1795690580752,
+      "entityVersion": 1
+    }
+  ]
+}
+[exit=0]
+
+$ kubectl get pods,svc,jobs | cut -c1-120
+NAME                           READY   STATUS      RESTARTS      AGE
+pod/polaris-5cc6b47d88-5fgnt   1/1     Running     0             3m16s
+pod/polaris-bootstrap-j2csj    0/1     Completed   0             47s
+pod/polaris-postgresql-0       1/1     Running     0             3m16s
+pod/vscode-pyspark-638147-0    1/1     Running     3 (18m ago)   134m
+
+NAME                            TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)             AGE
+service/polaris                 ClusterIP   10.106.72.196    <none>        8181/TCP            3m16s
+service/polaris-mgmt            ClusterIP   None             <none>        8182/TCP            3m16s
+service/polaris-postgresql      ClusterIP   10.104.249.184   <none>        5432/TCP            3m16s
+service/polaris-postgresql-hl   ClusterIP   None             <none>        5432/TCP            3m16s
+service/vscode-pyspark-638147   ClusterIP   None             <none>        8080/TCP,4040/TCP   134m
+
+NAME                          STATUS     COMPLETIONS   DURATION   AGE
+job.batch/polaris-bootstrap   Complete   1/1           46s        47s
+[exit=0]
+
+$ helm list
+NAME                 	NAMESPACE          	REVISION	UPDATED                                	STATUS  	CHART               	APP VERSION
+polaris              	user-d-chuvatin-ece	1       	2026-11-26 10:53:21.644638659 +0000 UTC	deployed	polaris-1.8.0       	           
+vscode-pyspark-638147	user-d-chuvatin-ece	1       	2026-11-26 08:42:19.406700255 +0000 UTC	deployed	vscode-pyspark-3.2.8	           
+[exit=0]
+# END

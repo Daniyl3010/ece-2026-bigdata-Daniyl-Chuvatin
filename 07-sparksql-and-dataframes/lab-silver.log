@@ -1,0 +1,225 @@
+# Lab PySpark silver - Thu Nov 26 10:44:30 AM UTC 2026
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/bronze/"
+2026-11-26 08:53:56     331568 orders.csv
+2026-11-26 08:53:51       7351 users.csv
+[exit=0]
+
+$ pyspark --version 2>&1 | grep -E "version|Scala" | head -n 3; ls $SPARK_HOME/jars | grep -i hadoop-aws
+   /___/ .__/\_,_/_/ /_/\_\   version 4.1.4
+Using Scala version 2.13.17, OpenJDK 64-Bit Server VM, 21.0.13.1
+hadoop-aws-3.5.0.jar
+[exit=0]
+
+$ echo "$ICEBERG_PACKAGE"
+org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.11.0
+[exit=0]
+
+$ spark-submit --master "local[2]" --driver-memory 512m --packages "$ICEBERG_PACKAGE" lab_silver.py 2>&1 | grep -vE "WARN|INFO|Ivy|:: |found org|downloading|artifacts|confs:|^\s*$|\-\-\-\-|module|default"
+The jars for the packages stored in: /home/onyxia/.ivy2.5.2/jars
+org.apache.iceberg#iceberg-spark-runtime-4.1_2.13 added as a dependency
+	|       conf       | number| search|dwnlded|evicted|| number|dwnlded|
+<pyspark.sql.session.SparkSession object at 0x706321ed8ad0> Spark 4.1.4 Iceberg org.apache.iceberg:iceberg-spark-runtime-4.1_2.13:1.11.0
+===== Bronze layer =====
+SLF4J: Failed to load class "org.slf4j.impl.StaticLoggerBinder".
+SLF4J: Defaulting to no-operation (NOP) logger implementation
+SLF4J: See http://www.slf4j.org/codes.html#StaticLoggerBinder for further details.
+root
+ |-- uuid: string (nullable = true)
+ |-- username: string (nullable = true)
+ |-- name: string (nullable = true)
+ |-- sex: string (nullable = true)
+ |-- address: string (nullable = true)
+ |-- mail: string (nullable = true)
+ |-- birthdate: date (nullable = true)
+|uuid                                |username      |name          |sex|address                                      |mail                   |birthdate |
+|bdd640fb-0667-4ad1-9c80-317fa3b1799d|garzaanthony  |Charles Garcia|M  |908 Jennifer Squares\nRobinsonshire, KY 01352|helenpeterson@gmail.com|1935-11-17|
+|17be3111-1a2a-43ed-962b-0f79c37459ee|blairamanda   |Ryan Munoz    |M  |Unit 6184 Box 9593\nDPO AP 09617             |stanleykendra@gmail.com|2010-02-12|
+|47294739-614f-43d7-99db-3ad0ddd1dfb2|elizabethmiles|Jacob Wood    |M  |283 Steven Groves\nLake Mark, WI 07832       |lydiatrujillo@yahoo.com|1941-12-16|
+only showing top 3 rows
+|address                                      |
+|908 Jennifer Squares\nRobinsonshire, KY 01352|
+|Unit 6184 Box 9593\nDPO AP 09617             |
+|283 Steven Groves\nLake Mark, WI 07832       |
+only showing top 3 rows
+===== Silver users, DataFrame API =====
+|user_id                             |username      |name              |sex|email                  |birthdate |street               |city          |state|zip_code|
+|bdd640fb-0667-4ad1-9c80-317fa3b1799d|garzaanthony  |Charles Garcia    |M  |helenpeterson@gmail.com|1935-11-17|908 Jennifer Squares |Robinsonshire |KY   |01352   |
+|17be3111-1a2a-43ed-962b-0f79c37459ee|blairamanda   |Ryan Munoz        |M  |stanleykendra@gmail.com|2010-02-12|Unit 6184 Box 9593   |NULL          |AP   |09617   |
+|47294739-614f-43d7-99db-3ad0ddd1dfb2|elizabethmiles|Jacob Wood        |M  |lydiatrujillo@yahoo.com|1941-12-16|283 Steven Groves    |Lake Mark     |WI   |07832   |
+|9132b63e-f162-47e4-a9c3-49e03602f8ac|ithomas       |Jonathan Wilkerson|M  |cruzcaitlin@yahoo.com  |1972-04-12|969 Cox Dam Suite 101|Lake Ernest   |TX   |55834   |
+|f143262f-dc5c-4eed-8da0-365bf89897b9|kayla51       |Ashley Dyer       |F  |georgetracy@gmail.com  |2018-09-04|0482 Monica Hills    |East Nathaniel|GA   |71198   |
+only showing top 5 rows
+===== Silver orders, window deduplication =====
+Original: 2829
+With duplicates: 2832
+|            order_id|count|
+|2339ba19-2563-4cc...|    2|
+|b49e04cc-c243-49e...|    2|
+|41843b03-04dd-405...|    2|
+After deduplication: 2829
+|order_id|count|
+===== Same transformation with Spark SQL =====
+|            order_id|             user_id|          ordered_at|quantity|  product|
+|00060d5a-02b3-494...|f53d4330-cdda-44b...|2020-01-28 12:31:...|       2|   cookie|
+|0011be30-e268-492...|5f733a3e-5d28-4aa...|2020-04-18 22:51:...|       5|    bread|
+|002394e2-2ad9-468...|90164161-cfa7-41c...|2020-02-24 01:03:...|       4|   cookie|
+|0041f5d4-9549-463...|aab612c9-415d-474...|2020-03-17 18:29:...|       2|croissant|
+|00684d9c-d2bf-4c3...|97fa7f04-8363-400...|2020-03-30 13:36:...|       4|    bread|
+only showing top 5 rows
+asserts OK
+|state|users|missing_city|
+|   AE|    3|           3|
+|   FM|    3|           0|
+|   NJ|    2|           0|
+|   AP|    2|           2|
+|   DE|    2|           0|
+|   PA|    2|           0|
+|   NM|    2|           0|
+|   TX|    2|           0|
+|   VI|    2|           0|
+|   HI|    2|           0|
+only showing top 10 rows
+Physical plan of the DataFrame dedup:
+== Physical Plan ==
+AdaptiveSparkPlan isFinalPlan=false
++- Project [order_id#570, user_id#571, ordered_at#572, quantity#573, product#574]
+   +- Filter (row_number#1251 = 1)
+      +- Window [row_number() windowspecdefinition(order_id#570, ordered_at#572 DESC NULLS LAST, specifiedwindowframe(RowFrame, unboundedpreceding$(), currentrow$())) AS row_number#1251], [order_id#570], [ordered_at#572 DESC NULLS LAST]
+         +- WindowGroupLimit [order_id#570], [ordered_at#572 DESC NULLS LAST], row_number(), 1, Final
+            +- Sort [order_id#570 ASC NULLS FIRST, ordered_at#572 DESC NULLS LAST], false, 0
+               +- Exchange hashpartitioning(order_id#570, 8), ENSURE_REQUIREMENTS, [plan_id=2242]
+                  +- WindowGroupLimit [order_id#570], [ordered_at#572 DESC NULLS LAST], row_number(), 1, Partial
+                     +- Sort [order_id#570 ASC NULLS FIRST, ordered_at#572 DESC NULLS LAST], false, 0
+                        +- Union
+                           :- Project [uuid#7 AS order_id#570, user_uuid#8 AS user_id#571, date#9 AS ordered_at#572, quantity#10 AS quantity#573, lower(trim(product#11, None)) AS product#574]
+                           :  +- InMemoryTableScan [date#9, product#11, quantity#10, user_uuid#8, uuid#7]
+                           :        +- InMemoryRelation [uuid#7, user_uuid#8, date#9, quantity#10, product#11], StorageLevel(disk, memory, deserialized, 1 replicas)
+                           :              +- FileScan csv [uuid#7,user_uuid#8,date#9,quantity#10,product#11] Batched: false, DataFilters: [], Format: CSV, Location: InMemoryFileIndex(1 paths)[s3a://user-d-chuvatin-ece/bronze/orders.csv], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<uuid:string,user_uuid:string,date:timestamp,quantity:int,product:string>
+                           +- GlobalLimit 3, 0
+                              +- Exchange SinglePartition, ENSURE_REQUIREMENTS, [plan_id=2235]
+                                 +- LocalLimit 3
+                                    +- Project [uuid#715 AS order_id#720, user_uuid#716 AS user_id#721, date#717 AS ordered_at#722, quantity#718, lower(trim(product#719, None)) AS product#724]
+                                       +- InMemoryTableScan [date#717, product#719, quantity#718, user_uuid#716, uuid#715]
+                                             +- InMemoryRelation [uuid#715, user_uuid#716, date#717, quantity#718, product#719], StorageLevel(disk, memory, deserialized, 1 replicas)
+                                                   +- FileScan csv [uuid#7,user_uuid#8,date#9,quantity#10,product#11] Batched: false, DataFilters: [], Format: CSV, Location: InMemoryFileIndex(1 paths)[s3a://user-d-chuvatin-ece/bronze/orders.csv], PartitionFilters: [], PushedFilters: [], ReadSchema: struct<uuid:string,user_uuid:string,date:timestamp,quantity:int,product:string>
+===== Write the silver layer as Parquet =====
+Parquet asserts OK - users: 50 orders: 2829 - output partitions: 1
+===== Write the silver layer as Iceberg tables =====
+|snapshot_id        |operation|committed_at           |
+|5438519476788806489|overwrite|2026-11-26 10:45:35.107|
+|file_path                                                                                                           |file_format|record_count|file_size_in_bytes|
+|s3a://user-d-chuvatin-ece/warehouse/silver/orders/data/00000-68-91d36199-7b42-4971-989b-6c00f1461615-0-00001.parquet|PARQUET    |2829        |84055             |
+Iceberg asserts OK
+Silver layer built in 44.4 s (session already started)
+===== Exercise 1: birthdate_is_valid, DataFrame API and Spark SQL =====
+|birthdate_is_valid|count|
+|             false|    5|
+|              true|   45|
+rows differing between DataFrame and SQL versions: 0
+===== Exercise 2: regexp_extract vs Python UDF vs pandas_udf =====
+regexp_extract     202.5 ms per run
+python udf         609.1 ms per run
+pandas_udf         769.4 ms per run
+rows where the 3 versions disagree: 0
+===== Exercise 4: append + time travel =====
+|snapshot_id        |operation|committed_at           |
+|5438519476788806489|overwrite|2026-11-26 10:45:35.107|
+|8995754745318290740|append   |2026-11-26 10:45:59.487|
+current rows: 2830
+VERSION AS OF 5438519476788806489 -> 2829
+Parquet directory after append: 2830 rows - no history, the previous state is lost
+after rollback: 2829 rows
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/silver/" --recursive
+2026-11-26 09:07:44      72532 silver/dbt/orders.parquet
+2026-11-26 09:07:43       7956 silver/dbt/users.parquet
+2026-11-26 10:46:12          0 silver/spark/orders.parquet/_SUCCESS
+2026-11-26 10:46:11     139556 silver/spark/orders.parquet/part-00000-bef807ba-9326-4bee-90cf-749674fd8078-c000.snappy.parquet
+2026-11-26 10:45:23          0 silver/spark/users.parquet/_SUCCESS
+2026-11-26 10:45:23       9581 silver/spark/users.parquet/part-00000-3ad0b1b6-52f8-46f1-a2c5-ab5e2035ff6f-c000.snappy.parquet
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/warehouse/" --recursive
+2026-11-26 10:45:29          0 warehouse/silver/
+2026-11-26 10:45:34      84055 warehouse/silver/orders/data/00000-68-91d36199-7b42-4971-989b-6c00f1461615-0-00001.parquet
+2026-11-26 10:45:58       1922 warehouse/silver/orders/data/00001-147-35471aca-db2e-4f56-a45d-9f24d5a5c40a-0-00001.parquet
+2026-11-26 10:45:59       7293 warehouse/silver/orders/metadata/d65fe671-b812-4909-af51-9d4ccb9eb75a-m0.avro
+2026-11-26 10:45:35       7351 warehouse/silver/orders/metadata/e7049d34-e874-4b5d-82ba-bb8f4868b47f-m0.avro
+2026-11-26 10:45:35       4461 warehouse/silver/orders/metadata/snap-5438519476788806489-1-e7049d34-e874-4b5d-82ba-bb8f4868b47f.avro
+2026-11-26 10:45:59       4534 warehouse/silver/orders/metadata/snap-8995754745318290740-1-d65fe671-b812-4909-af51-9d4ccb9eb75a.avro
+2026-11-26 10:45:35       1937 warehouse/silver/orders/metadata/v1.metadata.json
+2026-11-26 10:45:59       3009 warehouse/silver/orders/metadata/v2.metadata.json
+2026-11-26 10:46:06       3199 warehouse/silver/orders/metadata/v3.metadata.json
+2026-11-26 10:46:07          1 warehouse/silver/orders/metadata/version-hint.text
+2026-11-26 10:45:32       7434 warehouse/silver/users/data/00000-64-50433b5c-675a-4f60-bac4-77bef789fb21-0-00001.parquet
+2026-11-26 10:45:32       7745 warehouse/silver/users/metadata/9bdbf890-71a6-4dbf-bc40-6dab975bd314-m0.avro
+2026-11-26 10:45:33       4456 warehouse/silver/users/metadata/snap-7216367427370498859-1-9bdbf890-71a6-4dbf-bc40-6dab975bd314.avro
+2026-11-26 10:45:33       2206 warehouse/silver/users/metadata/v1.metadata.json
+2026-11-26 10:45:33          1 warehouse/silver/users/metadata/version-hint.text
+[exit=0]
+
+$ aws s3 --profile default sync "s3://$LAB_BUCKET_NAME/warehouse/" ./warehouse/ --only-show-errors --exclude "*/data/*" && find warehouse -type f | sort
+warehouse/silver/orders/metadata/d65fe671-b812-4909-af51-9d4ccb9eb75a-m0.avro
+warehouse/silver/orders/metadata/e7049d34-e874-4b5d-82ba-bb8f4868b47f-m0.avro
+warehouse/silver/orders/metadata/snap-5438519476788806489-1-e7049d34-e874-4b5d-82ba-bb8f4868b47f.avro
+warehouse/silver/orders/metadata/snap-8995754745318290740-1-d65fe671-b812-4909-af51-9d4ccb9eb75a.avro
+warehouse/silver/orders/metadata/v1.metadata.json
+warehouse/silver/orders/metadata/v2.metadata.json
+warehouse/silver/orders/metadata/v3.metadata.json
+warehouse/silver/orders/metadata/version-hint.text
+warehouse/silver/users/metadata/9bdbf890-71a6-4dbf-bc40-6dab975bd314-m0.avro
+warehouse/silver/users/metadata/snap-7216367427370498859-1-9bdbf890-71a6-4dbf-bc40-6dab975bd314.avro
+warehouse/silver/users/metadata/v1.metadata.json
+warehouse/silver/users/metadata/version-hint.text
+[exit=0]
+
+$ duckdb -c "SELECT 'dbt' AS engine, count(*) AS orders, sum(quantity) AS quantity FROM 's3://$LAB_BUCKET_NAME/silver/dbt/orders.parquet' UNION ALL SELECT 'spark', count(*), sum(quantity) FROM 's3://$LAB_BUCKET_NAME/silver/spark/orders.parquet/*.parquet'"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌─────────┬────────┬──────────┐
+│ engine  │ orders │ quantity │
+│ varchar │ int64  │  int128  │
+├─────────┼────────┼──────────┤
+│ dbt     │   2829 │     8615 │
+│ spark   │   2829 │     8615 │
+└─────────┴────────┴──────────┘
+[exit=0]
+
+$ duckdb -c "SELECT 'dbt' AS engine, count(*) AS users FROM 's3://$LAB_BUCKET_NAME/silver/dbt/users.parquet' UNION ALL SELECT 'spark', count(*) FROM 's3://$LAB_BUCKET_NAME/silver/spark/users.parquet/*.parquet'"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌─────────┬───────┐
+│ engine  │ users │
+│ varchar │ int64 │
+├─────────┼───────┤
+│ dbt     │    50 │
+│ spark   │    50 │
+└─────────┴───────┘
+[exit=0]
+
+$ duckdb -c "DESCRIBE SELECT * FROM 's3://$LAB_BUCKET_NAME/silver/dbt/orders.parquet'"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m[90m┌────────────────────────────────────────────────────┐[00m[90m
+[00m[90m│ [00m[1ms3://user-d-chuvatin-ece/silver/dbt/orders.parquet[00m[90m │[00m[90m
+[00m[90m│                                                    │[00m[90m
+[00m[90m│ [00morder_id[90m                  [00m[90muuid[00m[90m                     [00m[90m│[00m[90m
+[00m[90m│ [00muser_id[90m                   [00m[90muuid[00m[90m                     [00m[90m│[00m[90m
+[00m[90m│ [00mordered_at[90m                [00m[90mtimestamp with time zone[00m[90m [00m[90m│[00m[90m
+[00m[90m│ [00mquantity[90m                  [00m[90minteger[00m[90m                  [00m[90m│[00m[90m
+[00m[90m│ [00mproduct[90m                   [00m[90mvarchar[00m[90m                  [00m[90m│[00m[90m
+[00m[90m└────────────────────────────────────────────────────┘[00m[90m
+[00m[exit=0]
+
+$ duckdb -c "DESCRIBE SELECT * FROM 's3://$LAB_BUCKET_NAME/silver/spark/orders.parquet/*.parquet'"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m[90m┌────────────────────────────────────────────────────────────────┐[00m[90m
+[00m[90m│ [00m[1ms3://user-d-chuvatin-ece/silver/spark/orders.parquet/*.parquet[00m[90m │[00m[90m
+[00m[90m│                                                                │[00m[90m
+[00m[90m│ [00morder_id[90m                                             [00m[90mvarchar[00m[90m   [00m[90m│[00m[90m
+[00m[90m│ [00muser_id[90m                                              [00m[90mvarchar[00m[90m   [00m[90m│[00m[90m
+[00m[90m│ [00mordered_at[90m                                           [00m[90mtimestamp[00m[90m [00m[90m│[00m[90m
+[00m[90m│ [00mquantity[90m                                             [00m[90minteger[00m[90m   [00m[90m│[00m[90m
+[00m[90m│ [00mproduct[90m                                              [00m[90mvarchar[00m[90m   [00m[90m│[00m[90m
+[00m[90m└────────────────────────────────────────────────────────────────┘[00m[90m
+[00m[exit=0]
+# END

@@ -1,0 +1,545 @@
+# Lab Trino - Thu Nov 26 11:18:00 AM UTC 2026
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/bronze/"
+2026-11-26 08:53:56     331568 orders.csv
+2026-11-26 08:53:51       7351 users.csv
+[exit=0]
+
+$ curl -s http://trino:8080/v1/info
+{"nodeId":"trino-coordinator-54fb8d774-j2wc5","state":"ACTIVE","nodeVersion":{"version":"480"},"environment":"production","coordinator":true,"coordinatorId":"ipekc","starting":false,"uptime":"1.75m"}[exit=0]
+
+$ uv run python lab_trino.py all
+
+===== LAB 2 - Connection =====
+> SELECT version()
+_col0
+  480 
+
+
+===== Catalogs, schemas and tables =====
+> SHOW CATALOGS
+  Catalog
+lakehouse
+   system
+    tpcds
+     tpch 
+
+> SHOW SCHEMAS FROM lakehouse
+            Schema
+              gold
+information_schema
+            silver
+            system 
+
+> SHOW TABLES FROM lakehouse.silver
+ Table
+orders
+ users 
+
+> DESCRIBE lakehouse.silver.orders
+    Column                        Type Extra Comment
+  order_id                     varchar              
+   user_id                     varchar              
+ordered_at timestamp(6) with time zone              
+  quantity                     integer              
+   product                     varchar               
+
+> DESCRIBE lakehouse.silver.users
+   Column    Type Extra Comment
+  user_id varchar              
+ username varchar              
+     name varchar              
+      sex varchar              
+    email varchar              
+birthdate    date              
+   street varchar              
+     city varchar              
+    state varchar              
+ zip_code varchar               
+
+
+===== Query the silver layer =====
+> SELECT count(*) AS orders FROM lakehouse.silver.orders
+ orders
+   2829 
+
+> SELECT count(*) AS users FROM lakehouse.silver.users
+ users
+    50 
+
+> SELECT state, count(*) AS users, count_if(city IS NULL) AS missing_city FROM lakehouse.silver.users GROUP BY state ORDER BY users DESC LIMIT 10
+state  users  missing_city
+   FM      3             0
+   AE      3             3
+   VI      2             0
+   AP      2             2
+   NM      2             0
+   VT      2             0
+   TX      2             0
+   PA      2             0
+   HI      2             0
+   NJ      2             0 
+
+> SELECT count(*) AS orphan_orders FROM lakehouse.silver.orders AS o LEFT JOIN lakehouse.silver.users AS u ON u.user_id = o.user_id WHERE u.user_id IS NULL
+ orphan_orders
+             0 
+
+
+===== Iceberg metadata =====
+> SELECT snapshot_id, committed_at, operation FROM lakehouse.silver."orders$snapshots" ORDER BY committed_at
+        snapshot_id                  committed_at operation
+5438519476788806489 2026-11-26 10:45:35.107+00:00 overwrite
+8995754745318290740 2026-11-26 10:45:59.487+00:00    append
+3394887477219695657 2026-11-26 10:51:07.832+00:00    append
+3575487069389911713 2026-11-26 10:51:14.406+00:00    append
+8667138696853092111 2026-11-26 10:51:27.294+00:00 overwrite 
+
+> SELECT file_path, file_format, record_count, file_size_in_bytes FROM lakehouse.silver."orders$files"
+                                                                                                           file_path file_format  record_count  file_size_in_bytes
+s3a://user-d-chuvatin-ece/warehouse/silver/orders/data/00000-40-ef6cbab6-10c9-4ddd-ab50-9e66658f1a44-0-00001.parquet     PARQUET          2829               84055 
+
+> SELECT * FROM lakehouse.silver."orders$history"
+              made_current_at         snapshot_id    parent_id  is_current_ancestor
+2026-11-26 10:45:35.107+00:00 5438519476788806489          NaN                False
+2026-11-26 10:45:59.487+00:00 8995754745318290740 5.438519e+18                False
+2026-11-26 10:51:07.832+00:00 3394887477219695657 5.438519e+18                False
+2026-11-26 10:51:14.406+00:00 3575487069389911713 3.394887e+18                False
+2026-11-26 10:51:27.294+00:00 8667138696853092111          NaN                 True 
+
+
+===== Query plan and execution =====
+Trino version: 480
+Fragment 0 [HASH]
+    Output layout: [state, count]
+    Output partitioning: SINGLE []
+    Output[columnNames = [state, orders]]
+    │   Layout: [state:varchar, count:bigint]
+    │   Estimates: {rows: ? (?), cpu: 0, memory: 0B, network: 0B}
+    │   orders := count
+    └─ Aggregate[type = FINAL, keys = [state]]
+       │   Layout: [state:varchar, count:bigint]
+       │   Estimates: {rows: ? (?), cpu: ?, memory: ?, network: 0B}
+       │   count := count(count_4)
+       └─ LocalExchange[partitioning = HASH, arguments = [state::varchar]]
+          │   Layout: [state:varchar, count_4:bigint]
+          │   Estimates: {rows: ? (?), cpu: ?, memory: 0B, network: 0B}
+          └─ RemoteSource[sourceFragmentIds = [1]]
+                 Layout: [state:varchar, count_4:bigint]
+
+Fragment 1 [SOURCE]
+    Output layout: [state, count_4]
+    Output partitioning: HASH [state]
+    Aggregate[type = PARTIAL, keys = [state]]
+    │   Layout: [state:varchar, count_4:bigint]
+    │   count_4 := count(*)
+    └─ InnerJoin[criteria = (user_id = user_id_0), distribution = REPLICATED]
+       │   Layout: [state:varchar]
+       │   Estimates: {rows: ? (?), cpu: ?, memory: 4.02kB, network: 0B}
+       │   Distribution: REPLICATED
+       │   dynamicFilterAssignments = {user_id_0 -> #df_314}
+       ├─ ScanFilter[table = lakehouse:silver.orders$data@8667138696853092111, dynamicFilters = {user_id = #df_314}]
+       │      Layout: [user_id:varchar]
+       │      Estimates: {rows: 2829 (22.36kB), cpu: 22.36k, memory: 0B, network: 0B}/{rows: 2829 (22.36kB), cpu: 22.36k, memory: 0B, network: 0B}
+       │      user_id := 2:user_id:varchar
+       └─ LocalExchange[partitioning = SINGLE]
+          │   Layout: [user_id_0:varchar, state:varchar]
+          │   Estimates: {rows: 50 (4.02kB), cpu: 0, memory: 0B, network: 0B}
+          └─ RemoteSource[sourceFragmentIds = [2]]
+                 Layout: [user_id_0:varchar, state:varchar]
+
+Fragment 2 [SOURCE]
+    Output layout: [user_id_0, state]
+    Output partitioning: BROADCAST []
+    TableScan[table = lakehouse:silver.users$data@2232451852270635819]
+        Layout: [user_id_0:varchar, state:varchar]
+        Estimates: {rows: 50 (4.02kB), cpu: 4.02k, memory: 0B, network: 0B}
+        state := 9:state:varchar
+        user_id_0 := 1:user_id:varchar
+
+
+Trino version: 480
+Queued: 583.53us, Analysis: 1.01s, Planning: 391.85ms, Execution: 3.08s, Finishing: 0.00ns
+Fragment 1 [HASH]
+    CPU: 9.41ms, Scheduled: 142.51ms, Blocked 8.07s (Input: 4.04s, Output: 0.00ns), Input: 37 rows (592B); per task: avg.: 37.00 std.dev.: 0.00, Output: 37 rows (592B)
+    Peak Memory: 840B, Tasks count: 1; per task: max: 840B
+    Output layout: [state, count]
+    Output partitioning: SINGLE []
+    Aggregate[type = FINAL, keys = [state]]
+    │   Layout: [state:varchar, count:bigint]
+    │   Estimates: {rows: ? (?), cpu: ?, memory: ?, network: 0B}
+    │   CPU: 7.00ms (2.94%), Scheduled: 140.00ms (11.59%), Blocked: 0.00ns (0.00%), Output: 37 rows (592B)
+    │   Input avg.: 18.50 rows, Input std.dev.: 2.70%
+    │   count := count(count_4)
+    └─ LocalExchange[partitioning = HASH, arguments = [state::varchar]]
+       │   Layout: [state:varchar, count_4:bigint]
+       │   Estimates: {rows: ? (?), cpu: ?, memory: 0B, network: 0B}
+       │   CPU: 0.00ns (0.00%), Scheduled: 0.00ns (0.00%), Blocked: 4.04s (41.20%), Output: 37 rows (592B)
+       │   Input avg.: 18.50 rows, Input std.dev.: 100.00%
+       └─ RemoteSource[sourceFragmentIds = [2]]
+              Layout: [state:varchar, count_4:bigint]
+              CPU: 0.00ns (0.00%), Scheduled: 0.00ns (0.00%), Blocked: 4.04s (41.20%), Output: 37 rows (592B)
+              Input avg.: 18.50 rows, Input std.dev.: 100.00%
+
+Fragment 2 [SOURCE]
+    CPU: 221.81ms, Scheduled: 1.06s, Blocked 1.72s (Input: 429.81ms, Output: 0.00ns), Input: 2879 rows (126.66kB); per task: avg.: 2879.00 std.dev.: 0.00, Output: 37 rows (592B)
+    Peak Memory: 330.21kB, Tasks count: 1; per task: max: 330.21kB
+    Output layout: [state, count_4]
+    Output partitioning: HASH [state]
+    Aggregate[type = PARTIAL, keys = [state]]
+    │   Layout: [state:varchar, count_4:bigint]
+    │   CPU: 32.00ms (13.45%), Scheduled: 33.00ms (2.73%), Blocked: 0.00ns (0.00%), Output: 37 rows (592B)
+    │   Input avg.: 2829.00 rows, Input std.dev.: 0.00%
+    │   count_4 := count(*)
+    └─ InnerJoin[criteria = (user_id = user_id_0), distribution = REPLICATED]
+       │   Layout: [state:varchar]
+       │   Estimates: {rows: ? (?), cpu: ?, memory: 4.02kB, network: 0B}
+       │   CPU: 94.00ms (39.50%), Scheduled: 465.00ms (38.49%), Blocked: 1.10s (11.22%), Output: 2829 rows (19.34kB)
+       │   Left (probe) Input avg.: 2829.00 rows, Input std.dev.: 0.00%
+       │   Right (build) Input avg.: 50.00 rows, Input std.dev.: 0.00%
+       │   Distribution: REPLICATED
+       │   dynamicFilterAssignments = {user_id_0 -> #df_373}
+       ├─ ScanFilter[table = lakehouse:silver.orders$data@8667138696853092111, dynamicFilters = {user_id = #df_373}]
+       │      Layout: [user_id:varchar]
+       │      Estimates: {rows: 2829 (22.36kB), cpu: 22.36k, memory: 0B, network: 0B}/{rows: 2829 (22.36kB), cpu: 22.36k, memory: 0B, network: 0B}
+       │      CPU: 88.00ms (36.97%), Scheduled: 305.00ms (25.25%), Blocked: 0.00ns (0.00%), Output: 2829 rows (123.33kB)
+       │      Input avg.: 2829.00 rows, Input std.dev.: 0.00%
+       │      user_id := 2:user_id:varchar
+       │      Input: 2829 rows (124.32kB), Filtered: 0.00%, Physical input: 82.08kB, Physical input time: 49.38us, Splits: 1, Splits generation wait time: 820.39ms
+       │      Dynamic filters: 
+       │          - df_373, [ SortedRangeSet[type=varchar, ranges=50, {[09a0a0f6-73b0-4091-b634-c1694f76e388], ..., [f94d6204-6808-493f-9fed-2c43e256a6dc]}] ], collection time=1.20s
+       └─ LocalExchange[partitioning = SINGLE]
+          │   Layout: [user_id_0:varchar, state:varchar]
+          │   Estimates: {rows: 50 (4.02kB), cpu: 0, memory: 0B, network: 0B}
+          │   CPU: 1.00ms (0.42%), Scheduled: 0.00ns (0.00%), Blocked: 195.00ms (1.99%), Output: 50 rows (2.34kB)
+          │   Input avg.: 25.00 rows, Input std.dev.: 4.00%
+          └─ RemoteSource[sourceFragmentIds = [3]]
+                 Layout: [user_id_0:varchar, state:varchar]
+                 CPU: 4.00ms (1.68%), Scheduled: 169.00ms (13.99%), Blocked: 430.00ms (4.39%), Output: 50 rows (2.34kB)
+                 Input avg.: 25.00 rows, Input std.dev.: 4.00%
+
+Fragment 3 [SOURCE]
+    CPU: 11.90ms, Scheduled: 96.33ms, Blocked 0.00ns (Input: 0.00ns, Output: 0.00ns), Input: 50 rows (2.54kB); per task: avg.: 50.00 std.dev.: 0.00, Output: 50 rows (2.54kB)
+    Peak Memory: 3.62kB, Tasks count: 1; per task: max: 3.62kB
+    Output layout: [user_id_0, state]
+    Output partitioning: BROADCAST []
+    TableScan[table = lakehouse:silver.users$data@2232451852270635819]
+        Layout: [user_id_0:varchar, state:varchar]
+        Estimates: {rows: 50 (4.02kB), cpu: 4.02k, memory: 0B, network: 0B}
+        CPU: 12.00ms (5.04%), Scheduled: 96.00ms (7.95%), Blocked: 0.00ns (0.00%), Output: 50 rows (2.54kB)
+        Input avg.: 50.00 rows, Input std.dev.: 0.00%
+        state := 9:state:varchar
+        user_id_0 := 1:user_id:varchar
+        Input: 50 rows (2.54kB), Physical input: 7.26kB, Physical input time: 16.96us, Splits: 1, Splits generation wait time: 216.24ms
+
+
+> SELECT query_id, state, date_diff('millisecond', created, coalesce("end", current_timestamp)) AS elapsed_ms, substr(query, 1, 60) AS query FROM system.runtime.q
+                   query_id    state  elapsed_ms                                                        query
+20261126_111900_00015_ipekc  RUNNING         -93 SELECT query_id, state, date_diff('millisecond', created, co
+20261126_111856_00014_ipekc FINISHED        4301 EXPLAIN ANALYZE SELECT u.state, count(*) AS orders FROM lake
+20261126_111853_00013_ipekc FINISHED        2000 EXPLAIN (TYPE DISTRIBUTED) SELECT u.state, count(*) AS order
+20261126_111852_00012_ipekc FINISHED         803              SELECT * FROM lakehouse.silver."orders$history"
+20261126_111851_00011_ipekc FINISHED        1577 SELECT file_path, file_format, record_count, file_size_in_by 
+
+
+===== Gold layer =====
+> CREATE SCHEMA IF NOT EXISTS lakehouse.gold
+(no rows) 
+
+> CREATE TABLE lakehouse.gold.orders_by_state_month AS SELECT u.state, date_trunc('month', o.ordered_at) AS month, count(*) AS orders, sum(o.quantity) AS units, c
+ rows
+   50 
+
+> SELECT * FROM lakehouse.gold.orders_by_state_month ORDER BY month, state LIMIT 10
+state                     month  orders  units  buyers
+   AL 2020-01-01 00:00:00+00:00      65    199       1
+   AP 2020-01-01 00:00:00+00:00      17     49       1
+   AS 2020-01-01 00:00:00+00:00      12     40       1
+   CO 2020-01-01 00:00:00+00:00      17     43       1
+   FM 2020-01-01 00:00:00+00:00      66    200       1
+   GA 2020-01-01 00:00:00+00:00       4     12       1
+   IN 2020-01-01 00:00:00+00:00      49    175       1
+   KY 2020-01-01 00:00:00+00:00      83    256       1
+   MH 2020-01-01 00:00:00+00:00      21     57       1
+   NE 2020-01-01 00:00:00+00:00      11     30       1 
+
+> CREATE TABLE lakehouse.gold.top_products AS SELECT product, count(*) AS orders, sum(quantity) AS units, rank() OVER (ORDER BY sum(quantity) DESC) AS units_rank 
+ rows
+    6 
+
+> SELECT * FROM lakehouse.gold.top_products ORDER BY units_rank LIMIT 10
+  product  orders  units  units_rank
+croissant     491   1523           1
+    drink     484   1493           2
+  brioche     468   1424           3
+    bread     458   1420           4
+    donut     462   1390           5
+   cookie     466   1365           6 
+
+> CREATE TABLE lakehouse.gold.user_activity AS SELECT u.user_id, u.state, date_diff('year', u.birthdate, current_date) AS age, count(o.order_id) AS orders, coales
+ rows
+   50 
+
+> SELECT * FROM lakehouse.gold.user_activity ORDER BY orders DESC LIMIT 10
+                             user_id state  age  orders  units                   first_order_at                    last_order_at
+2051acef-097a-4e10-b6fe-bc0e7ecddbaf    VI    9     100    301 2020-03-13 06:21:16.892555+00:00 2020-03-17 09:02:08.476647+00:00
+9793b9b4-1374-4146-b2c5-bd89b70b3420    HI   65     100    289 2020-02-06 22:28:23.377915+00:00 2020-02-11 01:57:32.773432+00:00
+8d605936-0380-4b70-8d03-c91e4f8d5238    WA   76      99    280 2020-03-06 12:42:24.432345+00:00 2020-03-10 14:46:03.127489+00:00
+52828d80-44b5-41f7-97ac-6aa8bb2488a3    IA   35      97    303 2020-02-11 02:16:02.488268+00:00 2020-02-15 02:18:44.854831+00:00
+72bb912d-7da6-4785-b63b-4dc3a559e463    NJ   74      97    317 2020-02-15 03:39:36.282921+00:00 2020-02-19 03:23:18.610446+00:00
+0dde29a6-baa4-471a-9d24-67ac778eedb3    VI   85      92    285 2020-01-08 11:20:45.094193+00:00 2020-01-12 06:23:02.514874+00:00
+97fa7f04-8363-4007-9cae-9610c72c1fe3    AP   52      92    285 2020-03-27 11:09:51.257559+00:00 2020-03-31 06:01:03.068375+00:00
+90164161-cfa7-41cd-a631-d00b26d794d3    CA   82      91    270 2020-02-22 14:30:47.467747+00:00 2020-02-26 08:13:22.890319+00:00
+832920b7-c143-4426-b72f-871a45ee432d    HI   51      91    272 2020-04-08 18:29:41.913897+00:00 2020-04-12 12:41:22.197741+00:00
+d045dd1c-6684-49e3-b1f8-343ea99f1318    UT   33      86    256 2020-03-02 22:15:57.890701+00:00 2020-03-06 11:03:10.312652+00:00 
+
+> SHOW TABLES FROM lakehouse.gold
+                Table
+orders_by_state_month
+       product_counts
+         top_products
+        user_activity 
+
+> SELECT file_path, record_count, file_size_in_bytes FROM lakehouse.gold."top_products$files"
+                                                                                                                                                          file_path  record_count  file_size_in_bytes
+s3://user-d-chuvatin-ece/warehouse/gold/top_products-591ffcafdf834cc49cf39b701bd872e4/data/20261126_111919_00028_ipekc-b57d3826-7cb0-4ce8-bd89-9a0e3a6bb9b1.parquet             6                 760 
+
+
+===== Validation =====
+Validation OK: units 8615, users 50, orders 2829
+
+===== Refresh a gold table =====
+> DELETE FROM lakehouse.gold.top_products
+ rows
+    6 
+
+> INSERT INTO lakehouse.gold.top_products SELECT product, count(*), sum(quantity), rank() OVER (ORDER BY sum(quantity) DESC) FROM lakehouse.silver.orders GROUP BY
+ rows
+    6 
+
+> SELECT snapshot_id, committed_at, operation FROM lakehouse.gold."top_products$snapshots" ORDER BY committed_at
+        snapshot_id                  committed_at operation
+ 429102864856360648 2026-11-26 11:19:22.941+00:00    append
+5789864570004864395 2026-11-26 11:19:41.483+00:00    delete
+6714829278006753593 2026-11-26 11:19:46.021+00:00    append 
+
+> SELECT count(*) AS products FROM lakehouse.gold.top_products FOR VERSION AS OF 429102864856360648
+ products
+        6 
+
+> SELECT count(*) AS products FROM lakehouse.gold.top_products
+ products
+        6 
+
+
+===== LAB 3 - Star schema: dimensions =====
+> CREATE TABLE lakehouse.gold.dim_user AS SELECT row_number() OVER (ORDER BY user_id) AS user_key, user_id, username, name, sex, birthdate, city, state, zip_code 
+ rows
+   50 
+
+> CREATE TABLE lakehouse.gold.dim_product AS SELECT row_number() OVER (ORDER BY product) AS product_key, product FROM (SELECT DISTINCT product FROM lakehouse.silv
+ rows
+    6 
+
+> SELECT CAST(min(ordered_at) AS date) AS first_day, CAST(max(ordered_at) AS date) AS last_day FROM lakehouse.silver.orders
+ first_day   last_day
+2020-01-01 2020-04-27 
+
+> CREATE TABLE lakehouse.gold.dim_date AS SELECT CAST(date_format(CAST(d AS timestamp), '%Y%m%d') AS integer) AS date_key, d AS full_date, year(d) AS year, quarte
+ rows
+  118 
+
+
+===== Fact table =====
+> CREATE TABLE lakehouse.gold.fact_orders AS SELECT o.order_id, u.user_key, p.product_key, CAST(date_format(o.ordered_at, '%Y%m%d') AS integer) AS date_key, o.ord
+ rows
+ 2829 
+
+> SELECT 'dim_user' AS table_name, count(*) AS row_count FROM lakehouse.gold.dim_user UNION ALL SELECT 'dim_product', count(*) FROM lakehouse.gold.dim_product UNI
+ table_name  row_count
+   dim_user         50
+dim_product          6
+   dim_date        118
+fact_orders       2829 
+
+
+===== Query the star =====
+> SELECT d.year, u.state, p.product, count(*) AS orders, sum(f.quantity) AS units FROM lakehouse.gold.fact_orders AS f JOIN lakehouse.gold.dim_date AS d ON d.date
+ year state   product  orders  units
+ 2020    FM   brioche      43    134
+ 2020    VI     bread      37    110
+ 2020    HI     bread      35    110
+ 2020    VI croissant      34    107
+ 2020    HI croissant      36    107
+ 2020    VI   brioche      33    104
+ 2020    FM croissant      32    102
+ 2020    AE     bread      31    100
+ 2020    FM     donut      33     98
+ 2020    VT     drink      33     96 
+
+> SELECT u.state, d.year, d.month, count(*) AS orders, sum(f.quantity) AS units, count(DISTINCT f.user_key) AS buyers FROM lakehouse.gold.fact_orders AS f JOIN la
+state  year  month  orders  units  buyers
+   AL  2020      1      65    199       1
+   AP  2020      1      17     49       1
+   AS  2020      1      12     40       1
+   CO  2020      1      17     43       1
+   FM  2020      1      66    200       1
+   GA  2020      1       4     12       1
+   IN  2020      1      49    175       1
+   KY  2020      1      83    256       1
+   MH  2020      1      21     57       1
+   NE  2020      1      11     30       1 
+
+> SELECT state, year(month) AS year, month(month) AS month, orders, units, buyers FROM lakehouse.gold.orders_by_state_month ORDER BY month, state LIMIT 10
+state  year  month  orders  units  buyers
+   AL  2020      1      65    199       1
+   AP  2020      1      17     49       1
+   AS  2020      1      12     40       1
+   CO  2020      1      17     43       1
+   FM  2020      1      66    200       1
+   GA  2020      1       4     12       1
+   IN  2020      1      49    175       1
+   KY  2020      1      83    256       1
+   MH  2020      1      21     57       1
+   NE  2020      1      11     30       1 
+
+star query == orders_by_state_month (first 10 rows): True
+
+===== Validation of the star =====
+Star validation OK: 2829 orders, 8615 units, 0 unmatched
+
+===== Exercise 1: partitioned table =====
+> CREATE TABLE lakehouse.gold.orders_by_state_month_part WITH (partitioning = ARRAY['month(month)']) AS SELECT * FROM lakehouse.gold.orders_by_state_month
+ rows
+   50 
+
+> SELECT count(*) AS files, sum(record_count) AS rows FROM lakehouse.gold."orders_by_state_month$files"
+ files  rows
+     1    50 
+
+> SELECT count(*) AS files, sum(record_count) AS rows FROM lakehouse.gold."orders_by_state_month_part$files"
+ files  rows
+     4    50 
+
+orders_by_state_month -> ['CPU: 3.89ms, Scheduled: 4.00ms, Blocked 822.64ms (Input: 520.95ms, Output: 0.00ns), Input: 1 row (9B); per task: avg.: 1.00 std.dev.: 0.00, Output: 1 row (9B)', 'CPU: 11.02ms, Scheduled: 11.11ms, Blocked 0.00ns (Input: 0.00ns, Output: 0.00ns), Input: 50 rows (1019B); per task: avg.: 50.00 std.dev.: 0.00, Output: 1 row (9B)', 'Input: 50 rows (1019B), Filtered: 66.00%, Physical input: 1.35kB, Physical input time: 21.29us, Splits: 1, Splits generation wait time: 115.11ms']
+orders_by_state_month_part -> ['CPU: 3.23ms, Scheduled: 137.09ms, Blocked 1.22s (Input: 813.45ms, Output: 0.00ns), Input: 1 row (9B); per task: avg.: 1.00 std.dev.: 0.00, Output: 1 row (9B)', 'CPU: 30.66ms, Scheduled: 197.89ms, Blocked 0.00ns (Input: 0.00ns, Output: 0.00ns), Input: 17 rows (374B); per task: avg.: 17.00 std.dev.: 0.00, Output: 1 row (9B)', 'Input: 17 rows (374B), Filtered: 0.00%, Physical input: 1.02kB, Physical input time: 16.76us, Splits: 1, Splits generation wait time: 172.07ms']
+
+===== Exercise 2: cohorts by decade of birth =====
+> CREATE TABLE lakehouse.gold.cohorts AS SELECT (year(u.birthdate) / 10) * 10 AS birth_decade, count(DISTINCT u.user_id) AS users, count(o.order_id) AS orders, ro
+ rows
+   11 
+
+> SELECT * FROM lakehouse.gold.cohorts ORDER BY birth_decade
+ birth_decade  users  orders  avg_units_per_order
+         1910      1      47                 3.19
+         1930      5     198                 3.14
+         1940      4     273                 3.06
+         1950      4     243                 3.01
+         1960     10     530                 3.02
+         1970      5     369                 2.99
+         1980      2      81                 2.79
+         1990      5     402                 3.07
+         2000      4     154                 2.99
+         2010      5     244                 3.08
+         2020      5     288                 3.12 
+
+
+===== Exercise 3: append an order, MERGE the gold table, time travel =====
+> INSERT INTO lakehouse.silver.orders SELECT 'ex3-' || CAST(uuid() AS varchar), user_id, ordered_at, 2, product FROM lakehouse.silver.orders ORDER BY ordered_at L
+ rows
+    1 
+
+> MERGE INTO lakehouse.gold.orders_by_state_month AS g USING (SELECT u.state, date_trunc('month', o.ordered_at) AS month, count(*) AS orders, sum(o.quantity) AS u
+ rows
+    1 
+
+> SELECT sum(orders) AS orders_before FROM lakehouse.gold.orders_by_state_month FOR VERSION AS OF 1600591624304398685
+ orders_before
+          2829 
+
+> SELECT sum(orders) AS orders_now FROM lakehouse.gold.orders_by_state_month
+ orders_now
+       2830 
+
+> SELECT snapshot_id, committed_at, operation FROM lakehouse.gold."orders_by_state_month$snapshots" ORDER BY committed_at
+        snapshot_id                  committed_at operation
+1600591624304398685 2026-11-26 11:19:15.849+00:00    append
+6125647985058023148 2026-11-26 11:20:54.158+00:00 overwrite 
+
+
+===== Exercise 4: optimize =====
+> SELECT count(*) AS files FROM lakehouse.gold."top_products$files"
+ files
+     1 
+
+> ALTER TABLE lakehouse.gold.top_products EXECUTE optimize
+(no rows) 
+
+> SELECT snapshot_id, committed_at, operation FROM lakehouse.gold."top_products$snapshots" ORDER BY committed_at
+        snapshot_id                  committed_at operation
+ 429102864856360648 2026-11-26 11:19:22.941+00:00    append
+5789864570004864395 2026-11-26 11:19:41.483+00:00    delete
+6714829278006753593 2026-11-26 11:19:46.021+00:00    append 
+
+> SELECT count(*) AS files FROM lakehouse.gold."top_products$files"
+ files
+     1 
+
+
+===== Restore silver.orders (remove the order appended by exercise 3) =====
+> DELETE FROM lakehouse.silver.orders WHERE order_id LIKE 'ex3-%'
+ rows
+    1 
+
+> SELECT count(*) AS orders FROM lakehouse.silver.orders
+ orders
+   2829 
+
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/warehouse/gold/" --recursive | awk "{print \$4}" | head -n 40
+warehouse/gold/cohorts-699bbbc09ae0443aa3b19c25cfdb95b2/data/20261126_112037_00067_ipekc-c2825830-576a-4d20-ab78-130c2bbd599b.parquet
+warehouse/gold/cohorts-699bbbc09ae0443aa3b19c25cfdb95b2/metadata/00000-7785c286-c592-42a3-b261-c8a2e0813a48.metadata.json
+warehouse/gold/cohorts-699bbbc09ae0443aa3b19c25cfdb95b2/metadata/20261126_112037_00067_ipekc-d94a648b-af3e-4f2f-b193-a31a13d3b24b.stats
+warehouse/gold/cohorts-699bbbc09ae0443aa3b19c25cfdb95b2/metadata/37784f4e-9ac6-4610-ab1f-20cf9c834476-m0.avro
+warehouse/gold/cohorts-699bbbc09ae0443aa3b19c25cfdb95b2/metadata/snap-6262007642295795923-1-37784f4e-9ac6-4610-ab1f-20cf9c834476.avro
+warehouse/gold/dim_date-b10707c0f8864c2887eca740ae2fec3e/data/20261126_111959_00050_ipekc-2791c775-f04e-4b85-bba0-93afd2da587b.parquet
+warehouse/gold/dim_date-b10707c0f8864c2887eca740ae2fec3e/metadata/00000-4d36c868-b893-456d-a8fe-66305719e8b5.metadata.json
+warehouse/gold/dim_date-b10707c0f8864c2887eca740ae2fec3e/metadata/20261126_111959_00050_ipekc-4d5b992c-60c8-42bc-b01d-c34bb52133d6.stats
+warehouse/gold/dim_date-b10707c0f8864c2887eca740ae2fec3e/metadata/57eb8ab8-8efa-41f3-b327-d5a296732213-m0.avro
+warehouse/gold/dim_date-b10707c0f8864c2887eca740ae2fec3e/metadata/snap-853807374819730259-1-57eb8ab8-8efa-41f3-b327-d5a296732213.avro
+warehouse/gold/dim_product-5dd19ec9ab92469ba740c540d8b66587/data/20261126_111954_00048_ipekc-e7012aa3-d7de-4a55-83c4-256f329154d9.parquet
+warehouse/gold/dim_product-5dd19ec9ab92469ba740c540d8b66587/metadata/00000-1e230e34-a692-4704-9f27-e627c81e9646.metadata.json
+warehouse/gold/dim_product-5dd19ec9ab92469ba740c540d8b66587/metadata/20261126_111954_00048_ipekc-3c584971-e6ae-4567-91c6-0891b325f88a.stats
+warehouse/gold/dim_product-5dd19ec9ab92469ba740c540d8b66587/metadata/ded70051-3ac7-4fa4-89bc-d5929c6104aa-m0.avro
+warehouse/gold/dim_product-5dd19ec9ab92469ba740c540d8b66587/metadata/snap-6619911502007287443-1-ded70051-3ac7-4fa4-89bc-d5929c6104aa.avro
+warehouse/gold/dim_user-34465226f9114fc685bf5a5ef3db62ab/data/20261126_111951_00047_ipekc-2eb95e8f-4dda-495d-8aca-9cb0f9bcc88b.parquet
+warehouse/gold/dim_user-34465226f9114fc685bf5a5ef3db62ab/metadata/00000-903a3060-9adb-4ef5-961d-0de262baba26.metadata.json
+warehouse/gold/dim_user-34465226f9114fc685bf5a5ef3db62ab/metadata/20261126_111951_00047_ipekc-4aade8c9-d97a-41e4-8613-068ebc41ba27.stats
+warehouse/gold/dim_user-34465226f9114fc685bf5a5ef3db62ab/metadata/def5e5e6-a711-4573-8f2d-e1c5a96a7afd-m0.avro
+warehouse/gold/dim_user-34465226f9114fc685bf5a5ef3db62ab/metadata/snap-7306213328773589908-1-def5e5e6-a711-4573-8f2d-e1c5a96a7afd.avro
+warehouse/gold/fact_orders-0f2800ddea9648778f43bd462e7bffcf/data/20261126_112002_00051_ipekc-c6c439a6-2d18-4f61-b721-73f1c68e0d1f.parquet
+warehouse/gold/fact_orders-0f2800ddea9648778f43bd462e7bffcf/metadata/00000-2f3b7aa9-8ddc-4721-aaca-4473cc743ea0.metadata.json
+warehouse/gold/fact_orders-0f2800ddea9648778f43bd462e7bffcf/metadata/20261126_112002_00051_ipekc-6d7f4993-3299-466e-982f-70b5f3fc04fb.stats
+warehouse/gold/fact_orders-0f2800ddea9648778f43bd462e7bffcf/metadata/8daeef9d-5aaf-4fd3-bd05-037f2b0cd6c4-m0.avro
+warehouse/gold/fact_orders-0f2800ddea9648778f43bd462e7bffcf/metadata/snap-6356895914277071982-1-8daeef9d-5aaf-4fd3-bd05-037f2b0cd6c4.avro
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/data/20261126_111906_00026_ipekc-eb14f4d7-a8ea-4cc3-a6d1-163ddbde6f2d.parquet
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/data/20261126_112047_00071_ipekc-1f0d2c6f-e316-4ea9-a932-534855182c98.parquet
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/data/20261126_112047_00071_ipekc-4036fbc8-9077-44e6-95ee-91927e870065.parquet
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/00000-dc87a620-f195-481b-988c-d6194424d769.metadata.json
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/00001-8e1911fa-4ed0-442f-9516-f87005ecb59f.metadata.json
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/20261126_111906_00026_ipekc-4d43bcd8-bc42-4de8-961c-60d1f971840f.stats
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/510c4068-ed90-4c1f-80d1-587d7e906380-m0.avro
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/510c4068-ed90-4c1f-80d1-587d7e906380-m1.avro
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/dde50879-32c9-4755-b2dc-b25f0d96dc9a-m0.avro
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/snap-1600591624304398685-1-dde50879-32c9-4755-b2dc-b25f0d96dc9a.avro
+warehouse/gold/orders_by_state_month-01ae61153d034ac6abb9332e9a7c8d4f/metadata/snap-6125647985058023148-1-510c4068-ed90-4c1f-80d1-587d7e906380.avro
+warehouse/gold/orders_by_state_month_part-682c7dca7ade49489c5742a851931087/data/month_month=2020-01/20261126_112028_00061_ipekc-6f63c81f-1eef-4ee9-893b-98c8df730849.parquet
+warehouse/gold/orders_by_state_month_part-682c7dca7ade49489c5742a851931087/data/month_month=2020-02/20261126_112028_00061_ipekc-539d088b-6795-401f-99ca-ecc99f3d9e45.parquet
+warehouse/gold/orders_by_state_month_part-682c7dca7ade49489c5742a851931087/data/month_month=2020-03/20261126_112028_00061_ipekc-b33a2518-9b7b-45d4-bc2f-15ff4bebb8da.parquet
+warehouse/gold/orders_by_state_month_part-682c7dca7ade49489c5742a851931087/data/month_month=2020-04/20261126_112028_00061_ipekc-f78d63e7-8a79-4c5b-ad59-8aff59627d2a.parquet
+[exit=0]
+
+$ aws s3 --profile default sync "s3://$LAB_BUCKET_NAME/warehouse/gold" ./lab_trino/gold/ --exclude "*/data/*" --only-show-errors && find lab_trino -type f | wc -l
+50
+[exit=0]
+# END

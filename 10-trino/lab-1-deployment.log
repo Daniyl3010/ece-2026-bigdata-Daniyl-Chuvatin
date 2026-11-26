@@ -1,0 +1,111 @@
+# Lab Trino deployment - Thu Nov 26 11:15:50 AM UTC 2026
+
+### lab block 1
+$ mkdir -p trino/deployment
+$ cat <<'YAML' >trino/deployment/Chart.yaml
+$ apiVersion: v2
+$ name: trino
+$ version: 1.45.0
+$ dependencies:
+$ cat <<'YAML' >trino/deployment/values.yaml
+$ trino:
+$ 
+$ 
+$ 
+$ 
+
+### lab block 2
+$ GIT_REPO_NAME=ece-2026-bigdata-Daniyl-Chuvatin
+$ export LAB_BUCKET_NAME="$KUBERNETES_NAMESPACE"
+$ export POLARIS_URI="http://polaris:8181"
+$ export POLARIS_MGMT_URI="http://polaris-mgmt:8182"
+$ export POLARIS_CATALOG="$LAB_BUCKET_NAME"
+$ export API="$POLARIS_URI/api/management/v1"
+$ echo "$LAB_BUCKET_NAME"
+$ #> user-gollum
+$ 
+user-d-chuvatin-ece
+
+### lab block 3
+$ aws s3 --profile 'default' ls "s3://$LAB_BUCKET_NAME/bronze/"
+$ #> 2026-09-14 11:02:10     331568 orders.csv
+$ #> 2026-09-14 11:02:09       7351 users.csv
+$ 
+2026-11-26 08:53:56     331568 orders.csv
+2026-11-26 08:53:51       7351 users.csv
+
+### lab block 5
+$ set -a; source /home/onyxia/.polaris-credentials.env; set +a
+$ 
+
+### lab block 7
+$ kubectl create secret generic trino-polaris-oauth \
+$ 
+secret/trino-polaris-oauth created
+
+### lab block 8
+$ kubectl create secret generic polaris-s3 \
+$ kubectl create configmap trino-polaris-config \
+$ 
+secret/polaris-s3 unchanged
+configmap/trino-polaris-config created
+
+### lab block 9
+$ helm repo add trino https://trinodb.github.io/charts
+$ helm repo update
+$ helm dependency update ./trino/deployment
+$ helm upgrade --install trino ./trino/deployment --wait
+$ 
+"trino" has been added to your repositories
+Hang tight while we grab the latest from your chart repositories...
+...Successfully got an update from the "trino" chart repository
+Update Complete. ⎈Happy Helming!⎈
+Hang tight while we grab the latest from your chart repositories...
+...Successfully got an update from the "trino" chart repository
+Update Complete. ⎈Happy Helming!⎈
+Saving 1 charts
+Downloading trino from repo https://trinodb.github.io/charts
+Deleting outdated charts
+Release "trino" does not exist. Installing it now.
+NAME: trino
+LAST DEPLOYED: Thu Nov 26 11:15:55 2026
+NAMESPACE: user-d-chuvatin-ece
+STATUS: deployed
+REVISION: 1
+DESCRIPTION: Install complete
+
+### lab block 10
+$ curl -i http://trino:8080/v1/info
+$ #> HTTP/1.1 200 OK
+$ #> ...
+$ 
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+curl: (7) Failed to connect to trino port 8080 after 1 ms: Couldn't connect to server
+
+$ kubectl get pods,svc | cut -c1-120
+NAME                                    READY   STATUS      RESTARTS   AGE
+pod/polaris-5cc6b47d88-5fgnt            1/1     Running     0          23m
+pod/polaris-bootstrap-j2csj             0/1     Completed   0          21m
+pod/polaris-postgresql-0                1/1     Running     0          23m
+pod/trino-coordinator-54fb8d774-j2wc5   1/1     Running     0          68s
+pod/vscode-pyspark-638147-0             1/1     Running     0          19m
+
+NAME                            TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)             AGE
+service/polaris                 ClusterIP   10.106.72.196    <none>        8181/TCP            23m
+service/polaris-mgmt            ClusterIP   None             <none>        8182/TCP            23m
+service/polaris-postgresql      ClusterIP   10.104.249.184   <none>        5432/TCP            23m
+service/polaris-postgresql-hl   ClusterIP   None             <none>        5432/TCP            23m
+service/trino                   ClusterIP   10.100.120.86    <none>        8080/TCP            68s
+service/trino-worker            ClusterIP   None             <none>        8080/TCP            68s
+service/vscode-pyspark-638147   ClusterIP   None             <none>        8080/TCP,4040/TCP   154m
+[exit=0]
+
+$ helm list
+NAME                 	NAMESPACE          	REVISION	UPDATED                                	STATUS  	CHART               	APP VERSION
+polaris              	user-d-chuvatin-ece	1       	2026-11-26 10:53:21.644638659 +0000 UTC	deployed	polaris-1.8.0       	           
+trino                	user-d-chuvatin-ece	1       	2026-11-26 11:15:55.583379177 +0000 UTC	deployed	trino-1.45.0        	           
+vscode-pyspark-638147	user-d-chuvatin-ece	1       	2026-11-26 08:42:19.406700255 +0000 UTC	deployed	vscode-pyspark-3.2.8	           
+[exit=0]
+# END
