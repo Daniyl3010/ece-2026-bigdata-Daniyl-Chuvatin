@@ -1,0 +1,339 @@
+# Lab 2 S3 - Thu Nov 26 08:51:58 AM UTC 2026
+
+$ aws configure list --profile default
+NAME       : VALUE                    : TYPE             : LOCATION
+profile    : default                  : manual           : --profile
+access_key : ****************d432     : shared-credentials-file : 
+secret_key : ****************jbs=     : shared-credentials-file : 
+region     : us-east-1                : env              : ['AWS_REGION', 'AWS_DEFAULT_REGION']
+[exit=0]
+
+$ echo "$S3_ENDPOINT_URL $LAB_BUCKET_NAME"
+https://s3.seaweedfs.adm.adaltas.cloud user-d-chuvatin-ece
+[exit=0]
+
+$ aws s3 --profile default ls | grep "$LAB_BUCKET_NAME"
+2026-10-09 12:32:47 user-d-chuvatin-ece
+[exit=0]
+s5cmd_2.3.0_Linux-64bit.tar.gz: OK
+
+$ s5cmd version
+v2.3.0-991c9fb
+[exit=0]
+
+$ uv run dataset-users -o csv > users.csv && wc -l users.csv
+101 users.csv
+[exit=0]
+
+$ aws s3 --profile default cp users.csv "s3://$LAB_BUCKET_NAME/bronze/users.csv"
+Completed 7.2 KiB/7.2 KiB (59.8 KiB/s) with 1 file(s) remainingupload: ./users.csv to s3://user-d-chuvatin-ece/bronze/users.csv
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/bronze/"
+2026-11-26 08:52:05       7351 users.csv
+[exit=0]
+
+$ s5cmd --profile default ls "s3://$LAB_BUCKET_NAME/bronze/"
+2026/11/26 08:52:05              7351  users.csv
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/" --recursive
+2026-11-26 08:52:05       7351 bronze/users.csv
+2026-11-26 08:49:01          5 test.txt
+[exit=0]
+
+$ aws s3 --profile default cp "s3://$LAB_BUCKET_NAME/bronze/users.csv" ./users_downloaded.csv && diff users.csv users_downloaded.csv && echo identical
+Completed 7.2 KiB/7.2 KiB (148.3 KiB/s) with 1 file(s) remainingdownload: s3://user-d-chuvatin-ece/bronze/users.csv to ./users_downloaded.csv
+identical
+[exit=0]
+
+$ aws s3 --profile default mv "s3://$LAB_BUCKET_NAME/bronze/users.csv" "s3://$LAB_BUCKET_NAME/bronze/users_renamed.csv"
+Completed 7.2 KiB/7.2 KiB (27.2 KiB/s) with 1 file(s) remainingmove: s3://user-d-chuvatin-ece/bronze/users.csv to s3://user-d-chuvatin-ece/bronze/users_renamed.csv
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/bronze/"
+2026-11-26 08:52:13       7351 users_renamed.csv
+[exit=0]
+
+$ aws s3 --profile default rm "s3://$LAB_BUCKET_NAME/bronze/users_renamed.csv"
+delete: s3://user-d-chuvatin-ece/bronze/users_renamed.csv
+[exit=0]
+
+$ aws s3 --profile default cp users.csv "s3://$LAB_BUCKET_NAME/bronze/users.csv"
+Completed 7.2 KiB/7.2 KiB (45.2 KiB/s) with 1 file(s) remainingupload: ./users.csv to s3://user-d-chuvatin-ece/bronze/users.csv
+[exit=0]
+
+$ aws s3api --profile default head-object --bucket "$LAB_BUCKET_NAME" --key bronze/users.csv
+{
+    "AcceptRanges": "bytes",
+    "LastModified": "2026-11-26T08:52:19+00:00",
+    "ContentLength": 7351,
+    "ETag": "\"b99d9e573db3b42c9c0a09cfb0a32abc\"",
+    "ContentEncoding": "aws-chunked",
+    "ContentType": "text/csv",
+    "Metadata": {}
+}
+[exit=0]
+
+$ md5sum users.csv
+b99d9e573db3b42c9c0a09cfb0a32abc  users.csv
+[exit=0]
+
+$ aws s3 --profile default cp users.csv "s3://$LAB_BUCKET_NAME/bronze/users.csv" --metadata "source=dataset_users.py,version=1,rows=50"
+Completed 7.2 KiB/7.2 KiB (57.3 KiB/s) with 1 file(s) remainingupload: ./users.csv to s3://user-d-chuvatin-ece/bronze/users.csv
+[exit=0]
+
+$ aws s3api --profile default head-object --bucket "$LAB_BUCKET_NAME" --key bronze/users.csv | jq .Metadata
+{
+  "rows": "50",
+  "source": "dataset_users.py",
+  "version": "1"
+}
+[exit=0]
+
+$ URL=$(aws s3 --profile default presign "s3://$LAB_BUCKET_NAME/bronze/users.csv" --expires-in 300); echo "$URL"; curl -s "$URL" | head -n 3
+https://s3.seaweedfs.adm.adaltas.cloud/user-d-chuvatin-ece/bronze/users.csv?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=****&X-Amz-Date=20261126T085226Z&X-Amz-Expires=300&X-Amz-SignedHeaders=host&X-Amz-Security-Token=****&X-Amz-Signature=****
+uuid,username,name,sex,address,mail,birthdate
+bdd640fb-0667-4ad1-9c80-317fa3b1799d,garzaanthony,Charles Garcia,M,"908 Jennifer Squares
+Robinsonshire, KY 01352",helenpeterson@gmail.com,1935-11-17
+[exit=0]
+
+$ uv run --with boto3 python -c "import os,boto3; s3=boto3.Session(profile_name=\"default\").client(\"s3\",endpoint_url=os.environ[\"S3_ENDPOINT_URL\"]); print(s3.generate_presigned_url(\"put_object\",Params={\"Bucket\":os.environ[\"LAB_BUCKET_NAME\"],\"Key\":\"bronze/upload.csv\"},ExpiresIn=300))"
+Downloading botocore (16.1MiB)
+ Downloaded botocore
+Installed 7 packages in 102ms
+https://s3.seaweedfs.adm.adaltas.cloud/user-d-chuvatin-ece/bronze/upload.csv?AWSAccessKeyId=ASIA****MASKED****&Signature=98mlT4Yp73N0i16XTlxSNXlHVEM%3D&x-amz-security-token=****TOKEN****&Expires=1795683449
+[exit=0]
+
+$ dd if=/dev/urandom of=large_dataset.bin bs=1M count=200 status=none && ls -lh large_dataset.bin
+-rw-r--r-- 1 onyxia users 200M Nov 26 08:52 large_dataset.bin
+[exit=0]
+
+$ aws s3 --profile default cp large_dataset.bin "s3://$LAB_BUCKET_NAME/large/dataset.bin" --only-show-errors
+[exit=0]
+
+$ aws s3api --profile default head-object --bucket "$LAB_BUCKET_NAME" --key large/dataset.bin | jq -r .ETag
+"02216096bf6c4fcb2dfee76954832428-25"
+[exit=0]
+
+$ aws s3api --profile default list-multipart-uploads --bucket "$LAB_BUCKET_NAME"
+{
+    "RequestCharged": null,
+    "Prefix": ""
+}
+[exit=0]
+
+$ aws s3api --profile default put-bucket-versioning --bucket "$LAB_BUCKET_NAME" --versioning-configuration Status=Enabled
+[exit=0]
+
+$ aws s3 --profile default cp users.csv "s3://$LAB_BUCKET_NAME/bronze/users.csv"
+Completed 7.2 KiB/7.2 KiB (31.6 KiB/s) with 1 file(s) remainingupload: ./users.csv to s3://user-d-chuvatin-ece/bronze/users.csv
+[exit=0]
+
+$ uv run dataset-users -c 40 -o csv > users_v2.csv && aws s3 --profile default cp users_v2.csv "s3://$LAB_BUCKET_NAME/bronze/users.csv"
+Completed 5.7 KiB/5.7 KiB (38.8 KiB/s) with 1 file(s) remainingupload: ./users_v2.csv to s3://user-d-chuvatin-ece/bronze/users.csv
+[exit=0]
+
+$ aws s3api --profile default list-object-versions --bucket "$LAB_BUCKET_NAME" --prefix bronze/users.csv | jq ".Versions[]? | {VersionId, IsLatest, Size, LastModified}"
+{
+  "VersionId": "671473ad250feda6eafaf617fc64eab0",
+  "IsLatest": true,
+  "Size": 5855,
+  "LastModified": "2026-11-26T08:52:43+00:00"
+}
+{
+  "VersionId": "671473adb022af3ea2e746fc2efc3e38",
+  "IsLatest": false,
+  "Size": 7351,
+  "LastModified": "2026-11-26T08:52:41+00:00"
+}
+{
+  "VersionId": "null",
+  "IsLatest": false,
+  "Size": 7351,
+  "LastModified": "2026-11-26T08:52:23+00:00"
+}
+[exit=0]
+
+$ VID=$(aws s3api --profile default list-object-versions --bucket "$LAB_BUCKET_NAME" --prefix bronze/users.csv | jq -r ".Versions | sort_by(.LastModified) | .[0].VersionId"); echo "oldest=$VID"; aws s3api --profile default get-object --bucket "$LAB_BUCKET_NAME" --key bronze/users.csv --version-id "$VID" users_v1.csv >/dev/null && diff -q users.csv users_v1.csv && echo "version 1 restored"
+oldest=null
+version 1 restored
+[exit=0]
+
+$ aws s3 --profile default rm "s3://$LAB_BUCKET_NAME/bronze/users.csv"
+delete: s3://user-d-chuvatin-ece/bronze/users.csv
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/bronze/"
+[exit=1]
+
+$ aws s3api --profile default list-object-versions --bucket "$LAB_BUCKET_NAME" --prefix bronze/users.csv | jq "{Versions: [.Versions[]? | {VersionId,IsLatest}], DeleteMarkers: [.DeleteMarkers[]? | {VersionId,IsLatest}]}"
+{
+  "Versions": [
+    {
+      "VersionId": "671473ad250feda6eafaf617fc64eab0",
+      "IsLatest": false
+    },
+    {
+      "VersionId": "671473adb022af3ea2e746fc2efc3e38",
+      "IsLatest": false
+    },
+    {
+      "VersionId": "null",
+      "IsLatest": false
+    }
+  ],
+  "DeleteMarkers": [
+    {
+      "VersionId": "671473ab52f3177753d7500f7ca4f900",
+      "IsLatest": true
+    }
+  ]
+}
+[exit=0]
+
+$ aws s3api --profile default put-bucket-lifecycle-configuration --bucket "$LAB_BUCKET_NAME" --lifecycle-configuration file://lifecycle.json
+[exit=0]
+
+$ aws s3api --profile default get-bucket-lifecycle-configuration --bucket "$LAB_BUCKET_NAME"
+{
+    "TransitionDefaultMinimumObjectSize": "all_storage_classes_128K",
+    "Rules": [
+        {
+            "Expiration": {
+                "Days": 30
+            },
+            "ID": "expire-large-after-30-days",
+            "Filter": {
+                "Prefix": "large/"
+            },
+            "Status": "Enabled"
+        },
+        {
+            "ID": "delete-noncurrent-versions",
+            "Filter": {
+                "Prefix": ""
+            },
+            "Status": "Enabled",
+            "NoncurrentVersionExpiration": {
+                "NoncurrentDays": 7
+            }
+        },
+        {
+            "ID": "abort-incomplete-multipart",
+            "Filter": {
+                "Prefix": ""
+            },
+            "Status": "Enabled",
+            "AbortIncompleteMultipartUpload": {
+                "DaysAfterInitiation": 7
+            }
+        }
+    ]
+}
+[exit=0]
+
+$ aws s3 --profile default cp users.csv "s3://$LAB_BUCKET_NAME/bronze/protected.csv"
+Completed 7.2 KiB/7.2 KiB (38.8 KiB/s) with 1 file(s) remainingupload: ./users.csv to s3://user-d-chuvatin-ece/bronze/protected.csv
+[exit=0]
+
+$ aws s3api --profile default put-bucket-policy --bucket "$LAB_BUCKET_NAME" --policy file://policy.json
+[exit=0]
+
+$ aws s3 --profile default rm "s3://$LAB_BUCKET_NAME/bronze/protected.csv"
+delete failed: s3://user-d-chuvatin-ece/bronze/protected.csv An error occurred (AccessDenied) when calling the DeleteObject operation: Access Denied.
+[exit=1]
+
+$ aws s3api --profile default delete-bucket-policy --bucket "$LAB_BUCKET_NAME"
+[exit=0]
+
+$ aws s3api --profile default get-object-acl --bucket "$LAB_BUCKET_NAME" --key bronze/protected.csv
+{
+    "Owner": {
+        "DisplayName": "admin",
+        "ID": "admin"
+    },
+    "Grants": [
+        {
+            "Grantee": {
+                "DisplayName": "admin",
+                "ID": "admin",
+                "Type": "CanonicalUser"
+            },
+            "Permission": "FULL_CONTROL"
+        }
+    ]
+}
+[exit=0]
+
+$ aws s3 --profile default cp users.csv "s3://$LAB_BUCKET_NAME/bronze/users.csv" && aws s3 --profile default cp "s3://$LAB_BUCKET_NAME/bronze/users.csv" /dev/null && echo "immediately available"
+Completed 7.2 KiB/7.2 KiB (40.4 KiB/s) with 1 file(s) remainingupload: ./users.csv to s3://user-d-chuvatin-ece/bronze/users.csv
+download failed: s3://user-d-chuvatin-ece/bronze/users.csv to ../../../../../../dev/null 43 (AWS_ERROR_NO_PERMISSION): User does not have permission to perform the requested action.
+Completed 7.2 KiB/~7.2 KiB (0 Bytes/s) with ~0 file(s) remaining (calculating...)                                                                                 
+[exit=1]
+
+$ aws s3api --profile default delete-objects --bucket "$LAB_BUCKET_NAME" --delete file://delete.json
+[exit=0]
+
+$ aws s3api --profile default delete-objects --bucket "$LAB_BUCKET_NAME" --delete file://delete.json
+[exit=0]
+
+$ aws s3api --profile default put-bucket-versioning --bucket "$LAB_BUCKET_NAME" --versioning-configuration Status=Suspended
+[exit=0]
+
+$ aws s3api --profile default delete-bucket-lifecycle --bucket "$LAB_BUCKET_NAME"
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/" --recursive
+2026-11-26 08:49:01          5 test.txt
+[exit=0]
+
+$ kubectl auth can-i create jobs; kubectl auth can-i create secrets
+yes
+yes
+[exit=0]
+
+$ uv run dataset-users -o csv > users.csv && uv run dataset-orders -o csv > orders.csv && ls -lh users.csv orders.csv
+-rw-r--r-- 1 onyxia users 324K Nov 26 08:53 orders.csv
+-rw-r--r-- 1 onyxia users 7.2K Nov 26 08:53 users.csv
+[exit=0]
+
+$ kubectl create configmap datasets --from-file=users.csv --from-file=orders.csv
+configmap/datasets created
+[exit=0]
+
+$ kubectl create configmap s3-config --from-literal=AWS_ENDPOINT_URL="$S3_ENDPOINT_URL" --from-literal=AWS_DEFAULT_REGION="$(aws configure get region --profile default)" --from-literal=LAB_BUCKET_NAME="$LAB_BUCKET_NAME"
+configmap/s3-config created
+[exit=0]
+
+$ kubectl create secret generic s3-credentials --from-env-file=s3.env
+secret/s3-credentials created
+[exit=0]
+
+$ kubectl apply -f job-upload-bronze.yaml
+job.batch/upload-bronze created
+[exit=0]
+
+$ kubectl wait --for=condition=complete job/upload-bronze --timeout=240s
+job.batch/upload-bronze condition met
+[exit=0]
+
+$ kubectl logs job/upload-bronze
+Completed 7.2 KiB/7.2 KiB (34.3 KiB/s) with 1 file(s) remainingupload: ../data/users.csv to s3://user-d-chuvatin-ece/bronze/users.csv
+Completed 323.8 KiB/323.8 KiB (1.2 MiB/s) with 1 file(s) remainingupload: ../data/orders.csv to s3://user-d-chuvatin-ece/bronze/orders.csv
+2026-11-26 08:53:56     331568 bronze/orders.csv
+2026-11-26 08:53:51       7351 bronze/users.csv
+[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/bronze/" --recursive
+2026-11-26 08:53:56     331568 bronze/orders.csv
+2026-11-26 08:53:51       7351 bronze/users.csv
+[exit=0]
+
+$ kubectl delete -f job-upload-bronze.yaml; kubectl delete configmap datasets s3-config; kubectl delete secret s3-credentials
+job.batch "upload-bronze" deleted from user-d-chuvatin-ece namespace
+configmap "datasets" deleted from user-d-chuvatin-ece namespace
+configmap "s3-config" deleted from user-d-chuvatin-ece namespace
+secret "s3-credentials" deleted from user-d-chuvatin-ece namespace
+[exit=0]
+# END
