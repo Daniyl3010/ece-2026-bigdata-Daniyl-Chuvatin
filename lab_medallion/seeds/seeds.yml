@@ -1,0 +1,9 @@
+seeds:
+  - name: states
+    description: Reference list of the US states, territories and military regions (2-letter codes).
+    config:
+      column_types: {code: varchar, name: varchar}
+  - name: state_zip_ranges
+    description: ZIP code ranges per state, built from the USPS 3-digit ZIP prefixes (approximate reference data).
+    config:
+      column_types: {state: varchar, zip_min: varchar, zip_max: varchar}

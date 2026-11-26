@@ -1,0 +1,746 @@
+# Lab dbt - Thu Nov 26 09:06:13 AM UTC 2026
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/bronze/"
+2026-11-26 08:53:56     331568 orders.csv
+2026-11-26 08:53:51       7351 users.csv
+[exit=0]
+
+$ uv run dbt --version
+Core:
+  - installed: 1.12.7
+  - latest:    1.12.7 - Up to date!
+
+Plugins:
+  - duckdb: 1.11.1 - Up to date!
+
+
+[0m09:06:27  dbt v2 is available, and is the default for new installations. This is dbt Core v1.
+          New project - install v2: https://docs.getdbt.com/docs/local/install-dbt?utm_source=dbt-cli
+          Existing v1 project - upgrade guide: https://docs.getdbt.com/docs/dbt-versions/dbt-upgrade/upgrading-to-v2?utm_source=dbt-cli
+[exit=0]
+
+$ find . -type f -not -path "./target/*" -not -path "./logs/*" | sort
+./analyses/.gitkeep
+./dbt_project.yml
+./lab-dbt.log
+./macros/.gitkeep
+./models/bronze/sources.yml
+./models/silver/silver.yml
+./models/silver/stg_orders.sql
+./models/silver/stg_users.sql
+./profiles.yml
+./run-lab-dbt.sh
+./seeds/.gitkeep
+./seeds/seeds.yml
+./seeds/states.csv
+./seeds/state_zip_ranges.csv
+./snapshots/.gitkeep
+./tests/assert_orders_after_user_birth.sql
+./tests/assert_orders_have_users.sql
+./tests/assert_orders_quantity_positive.sql
+./tests/assert_users_zip_matches_state.sql
+[exit=0]
+
+$ uv run dbt debug
+[0m09:06:30  Running with dbt=1.12.7
+[0m09:06:30  dbt version: 1.12.7
+[0m09:06:30  python version: 3.13.18
+[0m09:06:30  python path: /home/onyxia/work/ece-2026-bigdata-Daniyl-Chuvatin/.venv/bin/python
+[0m09:06:30  os info: Linux-7.0.0-29-generic-x86_64-with-glibc2.39
+[0m09:06:30  Using profiles dir at /home/onyxia/work/ece-2026-bigdata-Daniyl-Chuvatin/lab_medallion
+[0m09:06:30  Using profiles.yml file at /home/onyxia/work/ece-2026-bigdata-Daniyl-Chuvatin/lab_medallion/profiles.yml
+[0m09:06:30  Using dbt_project.yml file at /home/onyxia/work/ece-2026-bigdata-Daniyl-Chuvatin/lab_medallion/dbt_project.yml
+[0m09:06:30  adapter type: duckdb
+[0m09:06:30  adapter version: 1.11.1
+[0m09:06:30  Configuration:
+[0m09:06:30    profiles.yml file [[32mOK found and valid[0m]
+[0m09:06:30    dbt_project.yml file [[32mOK found and valid[0m]
+[0m09:06:30  Required dependencies:
+[0m09:06:30   - git [[32mOK found[0m]
+
+[0m09:06:30  Connection:
+[0m09:06:30    database: lab_medallion
+[0m09:06:30    schema: main
+[0m09:06:30    path: lab_medallion.duckdb
+[0m09:06:30    config_options: None
+[0m09:06:30    extensions: None
+[0m09:06:30    settings: {'TimeZone': 'UTC'}
+[0m09:06:30    external_root: .
+[0m09:06:30    use_credential_provider: None
+[0m09:06:30    attach: None
+[0m09:06:30    filesystems: None
+[0m09:06:30    remote: None
+[0m09:06:30    plugins: None
+[0m09:06:30    disable_transactions: False
+[0m09:06:30  Registered adapter: duckdb=1.11.1
+[0m09:06:31    Connection test: [[32mOK connection ok[0m]
+
+[0m09:06:31  [32mAll checks passed![0m
+[exit=0]
+
+$ uv run dbt show -q --limit 3 --inline "select uuid, user_uuid, date, quantity, product from {{ source('bronze', 'orders') }}"
+| uuid                 | user_uuid            |                 date | quantity | product |
+| -------------------- | -------------------- | -------------------- | -------- | ------- |
+| 2339ba19-2563-4cc... | bdd640fb-0667-4ad... | 2020-01-01 00:02:... |        4 | drink   |
+| b49e04cc-c243-49e... | bdd640fb-0667-4ad... | 2020-01-01 01:28:... |        5 | bread   |
+| 41843b03-04dd-405... | bdd640fb-0667-4ad... | 2020-01-01 02:12:... |        2 | donut   |
+
+[exit=0]
+
+$ uv run dbt show -q --limit 3 --inline "select address from {{ source('bronze', 'users') }}" --output json
+{
+  "show": [
+    {
+      "address": "908 Jennifer Squares\nRobinsonshire, KY 01352"
+    },
+    {
+      "address": "Unit 6184 Box 9593\nDPO AP 09617"
+    },
+    {
+      "address": "283 Steven Groves\nLake Mark, WI 07832"
+    }
+  ]
+}
+[exit=0]
+
+$ uv run dbt seed
+[0m09:06:49  Running with dbt=1.12.7
+[0m09:06:49  Registered adapter: duckdb=1.11.1
+[0m09:06:50  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:06:50  
+[0m09:06:50  Concurrency: 4 threads (target='dev')
+[0m09:06:50  
+[0m09:06:50  1 of 2 START seed file main.state_zip_ranges ................................... [RUN]
+[0m09:06:50  2 of 2 START seed file main.states ............................................. [RUN]
+[0m09:06:51  1 of 2 OK loaded seed file main.state_zip_ranges ............................... [[32mINSERT 67[0m in 0.35s]
+[0m09:06:51  2 of 2 OK loaded seed file main.states ......................................... [[32mINSERT 62[0m in 0.36s]
+[0m09:06:51  
+[0m09:06:51  Finished running 2 seeds in 0 hours 0 minutes and 0.69 seconds (0.69s).
+[0m09:06:51  
+[0m09:06:51  [32mCompleted successfully[0m
+[0m09:06:51  
+[0m09:06:51  Done. PASS=2 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=2
+[exit=0]
+
+$ uv run dbt run --select silver
+[0m09:06:54  Running with dbt=1.12.7
+[0m09:06:55  Registered adapter: duckdb=1.11.1
+[0m09:06:55  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:06:55  
+[0m09:06:55  Concurrency: 4 threads (target='dev')
+[0m09:06:55  
+[0m09:06:56  2 of 2 START sql view model main_silver.stg_users .............................. [RUN]
+[0m09:06:56  1 of 2 START sql view model main_silver.stg_orders ............................. [RUN]
+[0m09:06:57  1 of 2 OK created sql view model main_silver.stg_orders ........................ [[32mOK[0m in 0.73s]
+[0m09:06:57  2 of 2 OK created sql view model main_silver.stg_users ......................... [[32mOK[0m in 0.75s]
+[0m09:06:57  
+[0m09:06:57  Finished running 2 view models in 0 hours 0 minutes and 1.10 seconds (1.10s).
+[0m09:06:57  
+[0m09:06:57  [32mCompleted successfully[0m
+[0m09:06:57  
+[0m09:06:57  Done. PASS=2 WARN=0 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=2
+[exit=0]
+
+$ cat target/compiled/lab_medallion/models/silver/stg_users.sql
+with source as (
+    select * from read_csv('s3://user-d-chuvatin-ece/bronze/users.csv', strict_mode = false)
+),
+
+first_orders as (
+    -- Date of the first order of each user, used to validate the birthdate (exercise 3)
+    select cast(user_uuid as uuid) as user_id, min(cast(date as timestamptz)) as first_ordered_at
+    from read_csv('s3://user-d-chuvatin-ece/bronze/orders.csv', strict_mode = false)
+    group by 1
+),
+
+typed as (
+    select
+        cast(uuid as uuid) as user_id,
+        trim(username) as username,
+        -- Exercise 1: normalized username
+        lower(trim(username)) as username_normalized,
+        trim(name) as name,
+        upper(trim(sex)) as sex,
+        lower(trim(mail)) as email,
+        cast(birthdate as date) as birthdate_raw,
+        -- The address spans 2 lines: the street, then the city, the state and the zip code
+        split_part(address, chr(10), 1) as street,
+        split_part(address, chr(10), 2) as address_line_2
+    from source
+)
+
+select
+    t.user_id,
+    t.username,
+    t.username_normalized,
+    t.name,
+    t.sex,
+    t.email,
+    -- Exercise 3: a birthdate later than the first order is invalid and replaced with NULL
+    case when f.first_ordered_at is null or t.birthdate_raw <= f.first_ordered_at
+        then t.birthdate_raw end as birthdate,
+    (f.first_ordered_at is null or t.birthdate_raw <= f.first_ordered_at) as birthdate_is_valid,
+    t.street,
+    -- Military addresses, such as "DPO AE 12345", have no comma
+    nullif(regexp_extract(t.address_line_2, '^(.+), [A-Z]{2} \d{5}$', 1), '') as city,
+    regexp_extract(t.address_line_2, '([A-Z]{2}) (\d{5})$', 1) as state,
+    regexp_extract(t.address_line_2, '([A-Z]{2}) (\d{5})$', 2) as zip_code
+from typed t
+left join first_orders f on t.user_id = f.user_id[exit=0]
+
+$ head -n 5 target/run/lab_medallion/models/silver/stg_users.sql
+
+  
+  create view "lab_medallion"."main_silver"."stg_users__dbt_tmp" as (
+    with source as (
+    select * from read_csv('s3://user-d-chuvatin-ece/bronze/users.csv', strict_mode = false)
+[exit=0]
+
+$ duckdb -readonly lab_medallion.duckdb -c "SELECT table_schema, table_name, table_type FROM information_schema.tables ORDER BY ALL;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌──────────────┬──────────────────┬────────────┐
+│ table_schema │    table_name    │ table_type │
+│   varchar    │     varchar      │  varchar   │
+├──────────────┼──────────────────┼────────────┤
+│ main         │ state_zip_ranges │ BASE TABLE │
+│ main         │ states           │ BASE TABLE │
+│ main_silver  │ stg_orders       │ VIEW       │
+│ main_silver  │ stg_users        │ VIEW       │
+└──────────────┴──────────────────┴────────────┘
+[exit=0]
+
+$ duckdb -readonly lab_medallion.duckdb -c "SELECT username, username_normalized, street, city, state, zip_code FROM main_silver.stg_users LIMIT 3;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌────────────┬─────────────────────┬───────────────────────┬────────────────┬─────────┬──────────┐
+│  username  │ username_normalized │        street         │      city      │  state  │ zip_code │
+│  varchar   │       varchar       │        varchar        │    varchar     │ varchar │ varchar  │
+├────────────┼─────────────────────┼───────────────────────┼────────────────┼─────────┼──────────┤
+│ ithomas    │ ithomas             │ 969 Cox Dam Suite 101 │ Lake Ernest    │ TX      │ 55834    │
+│ kayla51    │ kayla51             │ 0482 Monica Hills     │ East Nathaniel │ GA      │ 71198    │
+│ millertodd │ millertodd          │ 78248 Brandt Plains   │ Lake Larry     │ TN      │ 85681    │
+└────────────┴─────────────────────┴───────────────────────┴────────────────┴─────────┴──────────┘
+[exit=0]
+
+$ duckdb -readonly lab_medallion.duckdb -c "DESCRIBE main_silver.stg_orders;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m[90m┌─────────────────────────────────────┐[00m[90m
+[00m[90m│             [00m[1mstg_orders[00m[90m              │[00m[90m
+[00m[90m│                                     │[00m[90m
+[00m[90m│ [00morder_id[90m   [00m[90muuid[00m[90m                     [00m[90m│[00m[90m
+[00m[90m│ [00muser_id[90m    [00m[90muuid[00m[90m                     [00m[90m│[00m[90m
+[00m[90m│ [00mordered_at[90m [00m[90mtimestamp with time zone[00m[90m [00m[90m│[00m[90m
+[00m[90m│ [00mquantity[90m   [00m[90minteger[00m[90m                  [00m[90m│[00m[90m
+[00m[90m│ [00mproduct[90m    [00m[90mvarchar[00m[90m                  [00m[90m│[00m[90m
+[00m[90m└─────────────────────────────────────┘[00m[90m
+[00m[exit=0]
+
+$ uv run dbt test --select silver
+[0m09:07:01  Running with dbt=1.12.7
+[0m09:07:02  Registered adapter: duckdb=1.11.1
+[0m09:07:03  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:07:03  
+[0m09:07:03  Concurrency: 4 threads (target='dev')
+[0m09:07:03  
+[0m09:07:03  3 of 23 START test accepted_values_stg_users_birthdate_is_valid__False__True__False  [RUN]
+[0m09:07:03  4 of 23 START test accepted_values_stg_users_sex__F__M ......................... [RUN]
+[0m09:07:03  1 of 23 START test accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [RUN]
+[0m09:07:03  2 of 23 START test accepted_values_stg_orders_quantity__False__1__2__3__4__5 ... [RUN]
+[0m09:07:04  2 of 23 PASS accepted_values_stg_orders_quantity__False__1__2__3__4__5 ......... [[32mPASS[0m in 1.02s]
+[0m09:07:04  4 of 23 PASS accepted_values_stg_users_sex__F__M ............................... [[32mPASS[0m in 1.04s]
+[0m09:07:04  3 of 23 PASS accepted_values_stg_users_birthdate_is_valid__False__True__False .. [[32mPASS[0m in 1.06s]
+[0m09:07:04  5 of 23 START test assert_orders_after_user_birth .............................. [RUN]
+[0m09:07:04  1 of 23 PASS accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [[32mPASS[0m in 1.06s]
+[0m09:07:04  6 of 23 START test assert_orders_have_users .................................... [RUN]
+[0m09:07:04  7 of 23 START test assert_orders_quantity_positive ............................. [RUN]
+[0m09:07:04  8 of 23 START test assert_users_zip_matches_state .............................. [RUN]
+[0m09:07:05  7 of 23 PASS assert_orders_quantity_positive ................................... [[32mPASS[0m in 0.34s]
+[0m09:07:05  9 of 23 START test not_null_stg_orders_order_id ................................ [RUN]
+[0m09:07:05  5 of 23 PASS assert_orders_after_user_birth .................................... [[32mPASS[0m in 0.43s]
+[0m09:07:05  10 of 23 START test not_null_stg_orders_product ................................ [RUN]
+[0m09:07:05  6 of 23 PASS assert_orders_have_users .......................................... [[32mPASS[0m in 0.53s]
+[0m09:07:05  11 of 23 START test not_null_stg_orders_quantity ............................... [RUN]
+[0m09:07:05  8 of 23 WARN 49 assert_users_zip_matches_state ................................. [[33mWARN 49[0m in 0.63s]
+[0m09:07:05  9 of 23 PASS not_null_stg_orders_order_id ...................................... [[32mPASS[0m in 0.32s]
+[0m09:07:05  10 of 23 PASS not_null_stg_orders_product ...................................... [[32mPASS[0m in 0.26s]
+[0m09:07:05  12 of 23 START test not_null_stg_orders_user_id ................................ [RUN]
+[0m09:07:05  13 of 23 START test not_null_stg_users_birthdate_is_valid ...................... [RUN]
+[0m09:07:05  14 of 23 START test not_null_stg_users_email ................................... [RUN]
+[0m09:07:05  11 of 23 PASS not_null_stg_orders_quantity ..................................... [[32mPASS[0m in 0.41s]
+[0m09:07:05  15 of 23 START test not_null_stg_users_state ................................... [RUN]
+[0m09:07:05  14 of 23 PASS not_null_stg_users_email ......................................... [[32mPASS[0m in 0.49s]
+[0m09:07:05  16 of 23 START test not_null_stg_users_user_id ................................. [RUN]
+[0m09:07:06  12 of 23 PASS not_null_stg_orders_user_id ...................................... [[32mPASS[0m in 0.62s]
+[0m09:07:06  17 of 23 START test not_null_stg_users_username_normalized ..................... [RUN]
+[0m09:07:06  13 of 23 PASS not_null_stg_users_birthdate_is_valid ............................ [[32mPASS[0m in 0.67s]
+[0m09:07:06  18 of 23 START test relationships_stg_orders_user_id__user_id__ref_stg_users_ .. [RUN]
+[0m09:07:06  15 of 23 PASS not_null_stg_users_state ......................................... [[32mPASS[0m in 0.50s]
+[0m09:07:06  19 of 23 START test relationships_stg_users_state__code__ref_states_ ........... [RUN]
+[0m09:07:06  17 of 23 PASS not_null_stg_users_username_normalized ........................... [[32mPASS[0m in 0.35s]
+[0m09:07:06  20 of 23 START test unique_stg_orders_order_id ................................. [RUN]
+[0m09:07:06  16 of 23 PASS not_null_stg_users_user_id ....................................... [[32mPASS[0m in 0.63s]
+[0m09:07:06  21 of 23 START test unique_stg_users_email ..................................... [RUN]
+[0m09:07:06  19 of 23 PASS relationships_stg_users_state__code__ref_states_ ................. [[32mPASS[0m in 0.38s]
+[0m09:07:06  22 of 23 START test unique_stg_users_user_id ................................... [RUN]
+[0m09:07:06  18 of 23 PASS relationships_stg_orders_user_id__user_id__ref_stg_users_ ........ [[32mPASS[0m in 0.51s]
+[0m09:07:06  23 of 23 START test unique_stg_users_username_normalized ....................... [RUN]
+[0m09:07:06  20 of 23 PASS unique_stg_orders_order_id ....................................... [[32mPASS[0m in 0.30s]
+[0m09:07:06  21 of 23 PASS unique_stg_users_email ........................................... [[32mPASS[0m in 0.28s]
+[0m09:07:07  23 of 23 PASS unique_stg_users_username_normalized ............................. [[32mPASS[0m in 0.25s]
+[0m09:07:07  22 of 23 PASS unique_stg_users_user_id ......................................... [[32mPASS[0m in 0.30s]
+[0m09:07:07  
+[0m09:07:07  Finished running 23 data tests in 0 hours 0 minutes and 3.69 seconds (3.69s).
+[0m09:07:07  
+[0m09:07:07  [33mCompleted with 1 warning:[0m
+[0m09:07:07  
+[0m09:07:07  [[33mWARNING[0m]: in test assert_users_zip_matches_state (tests/assert_users_zip_matches_state.sql)
+[0m09:07:07  [[33mWARNING[0m]: Got 49 results, configured to warn if != 0
+[0m09:07:07  
+[0m09:07:07    compiled code at target/compiled/lab_medallion/tests/assert_users_zip_matches_state.sql
+[0m09:07:07  
+[0m09:07:07  Done. PASS=22 WARN=1 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=23
+[exit=0]
+
+$ uv run dbt test --select silver --store-failures
+[0m09:07:10  Running with dbt=1.12.7
+[0m09:07:11  Registered adapter: duckdb=1.11.1
+[0m09:07:11  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:07:11  
+[0m09:07:11  Concurrency: 4 threads (target='dev')
+[0m09:07:11  
+[0m09:07:12  4 of 23 START test accepted_values_stg_users_sex__F__M ......................... [RUN]
+[0m09:07:12  2 of 23 START test accepted_values_stg_orders_quantity__False__1__2__3__4__5 ... [RUN]
+[0m09:07:12  1 of 23 START test accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [RUN]
+[0m09:07:12  3 of 23 START test accepted_values_stg_users_birthdate_is_valid__False__True__False  [RUN]
+[0m09:07:13  2 of 23 PASS accepted_values_stg_orders_quantity__False__1__2__3__4__5 ......... [[32mPASS[0m in 1.02s]
+[0m09:07:13  5 of 23 START test assert_orders_after_user_birth .............................. [RUN]
+[0m09:07:13  1 of 23 PASS accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [[32mPASS[0m in 1.18s]
+[0m09:07:13  6 of 23 START test assert_orders_have_users .................................... [RUN]
+[0m09:07:13  4 of 23 PASS accepted_values_stg_users_sex__F__M ............................... [[32mPASS[0m in 1.29s]
+[0m09:07:13  3 of 23 PASS accepted_values_stg_users_birthdate_is_valid__False__True__False .. [[32mPASS[0m in 1.27s]
+[0m09:07:13  7 of 23 START test assert_orders_quantity_positive ............................. [RUN]
+[0m09:07:13  8 of 23 START test assert_users_zip_matches_state .............................. [RUN]
+[0m09:07:13  5 of 23 PASS assert_orders_after_user_birth .................................... [[32mPASS[0m in 0.41s]
+[0m09:07:13  9 of 23 START test not_null_stg_orders_order_id ................................ [RUN]
+[0m09:07:13  6 of 23 PASS assert_orders_have_users .......................................... [[32mPASS[0m in 0.37s]
+[0m09:07:13  10 of 23 START test not_null_stg_orders_product ................................ [RUN]
+[0m09:07:14  9 of 23 PASS not_null_stg_orders_order_id ...................................... [[32mPASS[0m in 0.34s]
+[0m09:07:14  7 of 23 PASS assert_orders_quantity_positive ................................... [[32mPASS[0m in 0.52s]
+[0m09:07:14  11 of 23 START test not_null_stg_orders_quantity ............................... [RUN]
+[0m09:07:14  12 of 23 START test not_null_stg_orders_user_id ................................ [RUN]
+[0m09:07:14  8 of 23 WARN 49 assert_users_zip_matches_state ................................. [[33mWARN 49[0m in 0.64s]
+[0m09:07:14  13 of 23 START test not_null_stg_users_birthdate_is_valid ...................... [RUN]
+[0m09:07:14  10 of 23 PASS not_null_stg_orders_product ...................................... [[32mPASS[0m in 0.52s]
+[0m09:07:14  14 of 23 START test not_null_stg_users_email ................................... [RUN]
+[0m09:07:14  12 of 23 PASS not_null_stg_orders_user_id ...................................... [[32mPASS[0m in 0.58s]
+[0m09:07:14  11 of 23 PASS not_null_stg_orders_quantity ..................................... [[32mPASS[0m in 0.62s]
+[0m09:07:14  15 of 23 START test not_null_stg_users_state ................................... [RUN]
+[0m09:07:14  16 of 23 START test not_null_stg_users_user_id ................................. [RUN]
+[0m09:07:14  13 of 23 PASS not_null_stg_users_birthdate_is_valid ............................ [[32mPASS[0m in 0.62s]
+[0m09:07:14  17 of 23 START test not_null_stg_users_username_normalized ..................... [RUN]
+[0m09:07:14  14 of 23 PASS not_null_stg_users_email ......................................... [[32mPASS[0m in 0.51s]
+[0m09:07:14  18 of 23 START test relationships_stg_orders_user_id__user_id__ref_stg_users_ .. [RUN]
+[0m09:07:15  16 of 23 PASS not_null_stg_users_user_id ....................................... [[32mPASS[0m in 0.35s]
+[0m09:07:15  19 of 23 START test relationships_stg_users_state__code__ref_states_ ........... [RUN]
+[0m09:07:15  15 of 23 PASS not_null_stg_users_state ......................................... [[32mPASS[0m in 0.44s]
+[0m09:07:15  20 of 23 START test unique_stg_orders_order_id ................................. [RUN]
+[0m09:07:15  17 of 23 PASS not_null_stg_users_username_normalized ........................... [[32mPASS[0m in 0.47s]
+[0m09:07:15  21 of 23 START test unique_stg_users_email ..................................... [RUN]
+[0m09:07:15  18 of 23 PASS relationships_stg_orders_user_id__user_id__ref_stg_users_ ........ [[32mPASS[0m in 0.51s]
+[0m09:07:15  22 of 23 START test unique_stg_users_user_id ................................... [RUN]
+[0m09:07:15  20 of 23 PASS unique_stg_orders_order_id ....................................... [[32mPASS[0m in 0.36s]
+[0m09:07:15  23 of 23 START test unique_stg_users_username_normalized ....................... [RUN]
+[0m09:07:15  19 of 23 PASS relationships_stg_users_state__code__ref_states_ ................. [[32mPASS[0m in 0.51s]
+[0m09:07:15  22 of 23 PASS unique_stg_users_user_id ......................................... [[32mPASS[0m in 0.32s]
+[0m09:07:15  21 of 23 PASS unique_stg_users_email ........................................... [[32mPASS[0m in 0.39s]
+[0m09:07:15  23 of 23 PASS unique_stg_users_username_normalized ............................. [[32mPASS[0m in 0.28s]
+[0m09:07:15  
+[0m09:07:15  Finished running 23 data tests in 0 hours 0 minutes and 4.04 seconds (4.04s).
+[0m09:07:16  
+[0m09:07:16  [33mCompleted with 1 warning:[0m
+[0m09:07:16  
+[0m09:07:16  [[33mWARNING[0m]: in test assert_users_zip_matches_state (tests/assert_users_zip_matches_state.sql)
+[0m09:07:16  [[33mWARNING[0m]: Got 49 results, configured to warn if != 0
+[0m09:07:16  
+[0m09:07:16    compiled code at target/compiled/lab_medallion/tests/assert_users_zip_matches_state.sql
+[0m09:07:16  
+[0m09:07:16    See test failures:
+  -------------------------------------------------------------------------------------
+  select * from "lab_medallion"."main_dbt_test__audit"."assert_users_zip_matches_state"
+  -------------------------------------------------------------------------------------
+[0m09:07:16  
+[0m09:07:16  Done. PASS=22 WARN=1 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=23
+[exit=0]
+
+$ duckdb -readonly lab_medallion.duckdb -c "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main_dbt_test__audit' ORDER BY 1;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌─────────────────────────────────────────────────────────────┐
+│                         table_name                          │
+│                           varchar                           │
+├─────────────────────────────────────────────────────────────┤
+│ accepted_values_stg_orders_de259b370dee6c9743e27a137bfd3ddd │
+│ accepted_values_stg_orders_quantity__False__1__2__3__4__5   │
+│ accepted_values_stg_users_924427e1492ac1c96891f3b9a1f86aa2  │
+│ accepted_values_stg_users_sex__F__M                         │
+│ assert_orders_after_user_birth                              │
+│ assert_orders_have_users                                    │
+│ assert_orders_quantity_positive                             │
+│ assert_users_zip_matches_state                              │
+│ not_null_stg_orders_order_id                                │
+│ not_null_stg_orders_product                                 │
+│ not_null_stg_orders_quantity                                │
+│ not_null_stg_orders_user_id                                 │
+│ not_null_stg_users_birthdate_is_valid                       │
+│ not_null_stg_users_email                                    │
+│ not_null_stg_users_state                                    │
+│ not_null_stg_users_user_id                                  │
+│ not_null_stg_users_username_normalized                      │
+│ relationships_stg_orders_user_id__user_id__ref_stg_users_   │
+│ relationships_stg_users_state__code__ref_states_            │
+│ unique_stg_orders_order_id                                  │
+│ unique_stg_users_email                                      │
+│ unique_stg_users_user_id                                    │
+│ unique_stg_users_username_normalized                        │
+└─────────────────────────────────────────────────────────────┘
+                            23 rows                          
+[exit=0]
+
+$ duckdb -readonly lab_medallion.duckdb -c "SELECT * FROM main_dbt_test__audit.assert_users_zip_matches_state LIMIT 5;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌──────────────────────────────────────┬─────────┬──────────┐
+│               user_id                │  state  │ zip_code │
+│                 uuid                 │ varchar │ varchar  │
+├──────────────────────────────────────┼─────────┼──────────┤
+│ 9132b63e-f162-47e4-a9c3-49e03602f8ac │ TX      │ 55834    │
+│ f143262f-dc5c-4eed-8da0-365bf89897b9 │ GA      │ 71198    │
+│ ce88cb2d-d4e8-4839-bc3e-058be0f3eab0 │ TN      │ 85681    │
+│ 969b6662-0562-4059-968c-c69b1064005c │ AS      │ 53855    │
+│ 0dde29a6-baa4-471a-9d24-67ac778eedb3 │ VI      │ 53066    │
+└──────────────────────────────────────┴─────────┴──────────┘
+[exit=0]
+
+$ duckdb -readonly lab_medallion.duckdb -c "SELECT birthdate_is_valid, count(*) AS users FROM main_silver.stg_users GROUP BY ALL ORDER BY ALL;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌────────────────────┬───────┐
+│ birthdate_is_valid │ users │
+│      boolean       │ int64 │
+├────────────────────┼───────┤
+│ false              │     5 │
+│ true               │    45 │
+└────────────────────┴───────┘
+[exit=0]
+
+$ uv run dbt build
+[0m09:07:20  Running with dbt=1.12.7
+[0m09:07:20  Registered adapter: duckdb=1.11.1
+[0m09:07:21  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:07:21  
+[0m09:07:21  Concurrency: 4 threads (target='dev')
+[0m09:07:21  
+[0m09:07:22  2 of 27 START sql view model main_silver.stg_users ............................. [RUN]
+[0m09:07:22  1 of 27 START sql view model main_silver.stg_orders ............................ [RUN]
+[0m09:07:22  4 of 27 START seed file main.states ............................................ [RUN]
+[0m09:07:22  3 of 27 START seed file main.state_zip_ranges .................................. [RUN]
+[0m09:07:23  4 of 27 OK loaded seed file main.states ........................................ [[32mINSERT 62[0m in 0.81s]
+[0m09:07:23  3 of 27 OK loaded seed file main.state_zip_ranges .............................. [[32mINSERT 67[0m in 0.82s]
+[0m09:07:23  1 of 27 OK created sql view model main_silver.stg_orders ....................... [[32mOK[0m in 1.06s]
+[0m09:07:23  2 of 27 OK created sql view model main_silver.stg_users ........................ [[32mOK[0m in 1.07s]
+[0m09:07:23  7 of 27 START test assert_orders_quantity_positive ............................. [RUN]
+[0m09:07:23  5 of 27 START test accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [RUN]
+[0m09:07:23  6 of 27 START test accepted_values_stg_orders_quantity__False__1__2__3__4__5 ... [RUN]
+[0m09:07:23  8 of 27 START test not_null_stg_orders_order_id ................................ [RUN]
+[0m09:07:23  8 of 27 PASS not_null_stg_orders_order_id ...................................... [[32mPASS[0m in 0.70s]
+[0m09:07:24  9 of 27 START test not_null_stg_orders_product ................................. [RUN]
+[0m09:07:24  7 of 27 PASS assert_orders_quantity_positive ................................... [[32mPASS[0m in 0.78s]
+[0m09:07:24  10 of 27 START test not_null_stg_orders_quantity ............................... [RUN]
+[0m09:07:24  5 of 27 PASS accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [[32mPASS[0m in 0.87s]
+[0m09:07:24  11 of 27 START test not_null_stg_orders_user_id ................................ [RUN]
+[0m09:07:24  6 of 27 PASS accepted_values_stg_orders_quantity__False__1__2__3__4__5 ......... [[32mPASS[0m in 0.90s]
+[0m09:07:24  12 of 27 START test unique_stg_orders_order_id ................................. [RUN]
+[0m09:07:24  9 of 27 PASS not_null_stg_orders_product ....................................... [[32mPASS[0m in 0.38s]
+[0m09:07:24  13 of 27 START test accepted_values_stg_users_birthdate_is_valid__False__True__False  [RUN]
+[0m09:07:24  10 of 27 PASS not_null_stg_orders_quantity ..................................... [[32mPASS[0m in 0.38s]
+[0m09:07:24  14 of 27 START test accepted_values_stg_users_sex__F__M ........................ [RUN]
+[0m09:07:24  12 of 27 PASS unique_stg_orders_order_id ....................................... [[32mPASS[0m in 0.27s]
+[0m09:07:24  11 of 27 PASS not_null_stg_orders_user_id ...................................... [[32mPASS[0m in 0.39s]
+[0m09:07:24  15 of 27 START test assert_orders_after_user_birth ............................. [RUN]
+[0m09:07:24  16 of 27 START test assert_orders_have_users ................................... [RUN]
+[0m09:07:24  14 of 27 PASS accepted_values_stg_users_sex__F__M .............................. [[32mPASS[0m in 0.35s]
+[0m09:07:24  17 of 27 START test assert_users_zip_matches_state ............................. [RUN]
+[0m09:07:24  13 of 27 PASS accepted_values_stg_users_birthdate_is_valid__False__True__False . [[32mPASS[0m in 0.58s]
+[0m09:07:24  18 of 27 START test not_null_stg_users_birthdate_is_valid ...................... [RUN]
+[0m09:07:25  16 of 27 PASS assert_orders_have_users ......................................... [[32mPASS[0m in 0.55s]
+[0m09:07:25  19 of 27 START test not_null_stg_users_email ................................... [RUN]
+[0m09:07:25  15 of 27 PASS assert_orders_after_user_birth ................................... [[32mPASS[0m in 0.69s]
+[0m09:07:25  20 of 27 START test not_null_stg_users_state ................................... [RUN]
+[0m09:07:25  17 of 27 WARN 49 assert_users_zip_matches_state ................................ [[33mWARN 49[0m in 0.40s]
+[0m09:07:25  21 of 27 START test not_null_stg_users_user_id ................................. [RUN]
+[0m09:07:25  18 of 27 PASS not_null_stg_users_birthdate_is_valid ............................ [[32mPASS[0m in 0.36s]
+[0m09:07:25  22 of 27 START test not_null_stg_users_username_normalized ..................... [RUN]
+[0m09:07:25  19 of 27 PASS not_null_stg_users_email ......................................... [[32mPASS[0m in 0.28s]
+[0m09:07:25  23 of 27 START test relationships_stg_orders_user_id__user_id__ref_stg_users_ .. [RUN]
+[0m09:07:25  20 of 27 PASS not_null_stg_users_state ......................................... [[32mPASS[0m in 0.29s]
+[0m09:07:25  24 of 27 START test relationships_stg_users_state__code__ref_states_ ........... [RUN]
+[0m09:07:25  21 of 27 PASS not_null_stg_users_user_id ....................................... [[32mPASS[0m in 0.33s]
+[0m09:07:25  22 of 27 PASS not_null_stg_users_username_normalized ........................... [[32mPASS[0m in 0.29s]
+[0m09:07:25  25 of 27 START test unique_stg_users_email ..................................... [RUN]
+[0m09:07:25  26 of 27 START test unique_stg_users_user_id ................................... [RUN]
+[0m09:07:25  23 of 27 PASS relationships_stg_orders_user_id__user_id__ref_stg_users_ ........ [[32mPASS[0m in 0.39s]
+[0m09:07:25  27 of 27 START test unique_stg_users_username_normalized ....................... [RUN]
+[0m09:07:25  26 of 27 PASS unique_stg_users_user_id ......................................... [[32mPASS[0m in 0.29s]
+[0m09:07:26  27 of 27 PASS unique_stg_users_username_normalized ............................. [[32mPASS[0m in 0.15s]
+[0m09:07:26  25 of 27 PASS unique_stg_users_email ........................................... [[32mPASS[0m in 0.34s]
+[0m09:07:26  24 of 27 PASS relationships_stg_users_state__code__ref_states_ ................. [[32mPASS[0m in 0.46s]
+[0m09:07:26  
+[0m09:07:26  Finished running 2 seeds, 23 data tests, 2 view models in 0 hours 0 minutes and 4.37 seconds (4.37s).
+[0m09:07:26  
+[0m09:07:26  [33mCompleted with 1 warning:[0m
+[0m09:07:26  
+[0m09:07:26  [[33mWARNING[0m]: in test assert_users_zip_matches_state (tests/assert_users_zip_matches_state.sql)
+[0m09:07:26  [[33mWARNING[0m]: Got 49 results, configured to warn if != 0
+[0m09:07:26  
+[0m09:07:26    compiled code at target/compiled/lab_medallion/tests/assert_users_zip_matches_state.sql
+[0m09:07:26  
+[0m09:07:26  Done. PASS=26 WARN=1 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=27
+[exit=0]
+
+$ uv run dbt ls -q --resource-type model
+lab_medallion.silver.stg_orders
+lab_medallion.silver.stg_users
+[exit=0]
+
+$ uv run dbt ls -q --resource-type source model --select +stg_orders
+lab_medallion.silver.stg_orders
+source:lab_medallion.bronze.orders
+[exit=0]
+
+$ uv run dbt docs generate --static && ls -l target/static_index.html
+[0m09:07:38  Running with dbt=1.12.7
+[0m09:07:39  Registered adapter: duckdb=1.11.1
+[0m09:07:40  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:07:40  
+[0m09:07:40  Concurrency: 4 threads (target='dev')
+[0m09:07:40  
+[0m09:07:41  Building catalog
+[0m09:07:42  Catalog written to /home/onyxia/work/ece-2026-bigdata-Daniyl-Chuvatin/lab_medallion/target/catalog.json
+-rw-r--r-- 1 onyxia users 2521679 Nov 26 09:07 target/static_index.html
+[exit=0]
+
+$ duckdb lab_medallion.duckdb -c "COPY (SELECT * FROM main_silver.stg_users) TO 's3://$LAB_BUCKET_NAME/silver/dbt/users.parquet' (FORMAT parquet);"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m[exit=0]
+
+$ duckdb lab_medallion.duckdb -c "COPY (SELECT * FROM main_silver.stg_orders) TO 's3://$LAB_BUCKET_NAME/silver/dbt/orders.parquet' (FORMAT parquet);"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m[exit=0]
+
+$ aws s3 --profile default ls "s3://$LAB_BUCKET_NAME/silver/dbt/"
+2026-11-26 09:07:44      72532 orders.parquet
+2026-11-26 09:07:43       7956 users.parquet
+[exit=0]
+
+$ duckdb lab_medallion.duckdb -c "SELECT username, sex, city, state FROM read_parquet('s3://$LAB_BUCKET_NAME/silver/dbt/users.parquet') LIMIT 10;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌────────────────┬─────────┬────────────────┬─────────┐
+│    username    │   sex   │      city      │  state  │
+│    varchar     │ varchar │    varchar     │ varchar │
+├────────────────┼─────────┼────────────────┼─────────┤
+│ ithomas        │ M       │ Lake Ernest    │ TX      │
+│ kayla51        │ F       │ East Nathaniel │ GA      │
+│ millertodd     │ M       │ Lake Larry     │ TN      │
+│ perezrebecca   │ F       │ Sanchezfort    │ AS      │
+│ wrightjames    │ F       │ Tuckerborough  │ VI      │
+│ sarah35        │ F       │ Davidstad      │ FM      │
+│ mcmillandennis │ F       │ Jamesview      │ NY      │
+│ hhoffman       │ F       │ Michaelton     │ MH      │
+│ wilsontara     │ M       │ Bradleychester │ AL      │
+│ clarence34     │ F       │ Lake Heather   │ NM      │
+└────────────────┴─────────┴────────────────┴─────────┘
+  10 rows                                   4 columns
+[exit=0]
+
+$ duckdb lab_medallion.duckdb -c "SELECT sex, count(*) AS users FROM read_parquet('s3://$LAB_BUCKET_NAME/silver/dbt/users.parquet') GROUP BY sex;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌─────────┬───────┐
+│   sex   │ users │
+│ varchar │ int64 │
+├─────────┼───────┤
+│ M       │    20 │
+│ F       │    30 │
+└─────────┴───────┘
+[exit=0]
+
+$ duckdb lab_medallion.duckdb -c "SELECT (SELECT count(*) FROM read_parquet('s3://$LAB_BUCKET_NAME/silver/dbt/orders.parquet')) AS parquet_rows, (SELECT count(*) FROM main_silver.stg_orders) AS view_rows, (SELECT count(*) FROM (FROM main_silver.stg_orders EXCEPT FROM read_parquet('s3://$LAB_BUCKET_NAME/silver/dbt/orders.parquet'))) AS diff_rows;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌──────────────┬───────────┬───────────┐
+│ parquet_rows │ view_rows │ diff_rows │
+│    int64     │   int64   │   int64   │
+├──────────────┼───────────┼───────────┤
+│         2829 │      2829 │         0 │
+└──────────────┴───────────┴───────────┘
+[exit=0]
+
+$ uv run dbt build --select silver
+[0m09:07:49  Running with dbt=1.12.7
+[0m09:07:50  Registered adapter: duckdb=1.11.1
+[0m09:07:50  Unable to do partial parsing because a project config has changed
+[0m09:07:54  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:07:54  
+[0m09:07:54  Concurrency: 4 threads (target='dev')
+[0m09:07:54  
+[0m09:07:54  2 of 25 START sql table model main_silver.stg_users ............................ [RUN]
+[0m09:07:54  1 of 25 START sql table model main_silver.stg_orders ........................... [RUN]
+[0m09:07:55  2 of 25 OK created sql table model main_silver.stg_users ....................... [[32mOK[0m in 1.39s]
+[0m09:07:55  1 of 25 OK created sql table model main_silver.stg_orders ...................... [[32mOK[0m in 1.39s]
+[0m09:07:55  6 of 25 START test not_null_stg_users_birthdate_is_valid ....................... [RUN]
+[0m09:07:55  3 of 25 START test accepted_values_stg_users_birthdate_is_valid__False__True__False  [RUN]
+[0m09:07:55  5 of 25 START test assert_users_zip_matches_state .............................. [RUN]
+[0m09:07:55  4 of 25 START test accepted_values_stg_users_sex__F__M ......................... [RUN]
+[0m09:07:56  6 of 25 PASS not_null_stg_users_birthdate_is_valid ............................. [[32mPASS[0m in 0.47s]
+[0m09:07:56  3 of 25 PASS accepted_values_stg_users_birthdate_is_valid__False__True__False .. [[32mPASS[0m in 0.47s]
+[0m09:07:56  5 of 25 WARN 49 assert_users_zip_matches_state ................................. [[33mWARN 49[0m in 0.49s]
+[0m09:07:56  7 of 25 START test not_null_stg_users_email .................................... [RUN]
+[0m09:07:56  8 of 25 START test not_null_stg_users_state .................................... [RUN]
+[0m09:07:56  4 of 25 PASS accepted_values_stg_users_sex__F__M ............................... [[32mPASS[0m in 0.51s]
+[0m09:07:56  9 of 25 START test not_null_stg_users_user_id .................................. [RUN]
+[0m09:07:56  10 of 25 START test not_null_stg_users_username_normalized ..................... [RUN]
+[0m09:07:56  7 of 25 PASS not_null_stg_users_email .......................................... [[32mPASS[0m in 0.32s]
+[0m09:07:56  8 of 25 PASS not_null_stg_users_state .......................................... [[32mPASS[0m in 0.33s]
+[0m09:07:56  11 of 25 START test relationships_stg_users_state__code__ref_states_ ........... [RUN]
+[0m09:07:56  9 of 25 PASS not_null_stg_users_user_id ........................................ [[32mPASS[0m in 0.30s]
+[0m09:07:56  10 of 25 PASS not_null_stg_users_username_normalized ........................... [[32mPASS[0m in 0.28s]
+[0m09:07:56  12 of 25 START test unique_stg_users_email ..................................... [RUN]
+[0m09:07:56  13 of 25 START test unique_stg_users_user_id ................................... [RUN]
+[0m09:07:56  14 of 25 START test unique_stg_users_username_normalized ....................... [RUN]
+[0m09:07:56  11 of 25 PASS relationships_stg_users_state__code__ref_states_ ................. [[32mPASS[0m in 0.28s]
+[0m09:07:56  15 of 25 START test accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [RUN]
+[0m09:07:57  13 of 25 PASS unique_stg_users_user_id ......................................... [[32mPASS[0m in 0.25s]
+[0m09:07:57  12 of 25 PASS unique_stg_users_email ........................................... [[32mPASS[0m in 0.34s]
+[0m09:07:57  16 of 25 START test accepted_values_stg_orders_quantity__False__1__2__3__4__5 .. [RUN]
+[0m09:07:57  17 of 25 START test assert_orders_after_user_birth ............................. [RUN]
+[0m09:07:57  14 of 25 PASS unique_stg_users_username_normalized ............................. [[32mPASS[0m in 0.32s]
+[0m09:07:57  18 of 25 START test assert_orders_have_users ................................... [RUN]
+[0m09:07:57  15 of 25 PASS accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [[32mPASS[0m in 0.26s]
+[0m09:07:57  19 of 25 START test assert_orders_quantity_positive ............................ [RUN]
+[0m09:07:57  16 of 25 PASS accepted_values_stg_orders_quantity__False__1__2__3__4__5 ........ [[32mPASS[0m in 0.25s]
+[0m09:07:57  17 of 25 PASS assert_orders_after_user_birth ................................... [[32mPASS[0m in 0.24s]
+[0m09:07:57  20 of 25 START test not_null_stg_orders_order_id ............................... [RUN]
+[0m09:07:57  21 of 25 START test not_null_stg_orders_product ................................ [RUN]
+[0m09:07:57  18 of 25 PASS assert_orders_have_users ......................................... [[32mPASS[0m in 0.26s]
+[0m09:07:57  22 of 25 START test not_null_stg_orders_quantity ............................... [RUN]
+[0m09:07:57  19 of 25 PASS assert_orders_quantity_positive .................................. [[32mPASS[0m in 0.20s]
+[0m09:07:57  23 of 25 START test not_null_stg_orders_user_id ................................ [RUN]
+[0m09:07:57  20 of 25 PASS not_null_stg_orders_order_id ..................................... [[32mPASS[0m in 0.29s]
+[0m09:07:57  21 of 25 PASS not_null_stg_orders_product ...................................... [[32mPASS[0m in 0.27s]
+[0m09:07:57  24 of 25 START test relationships_stg_orders_user_id__user_id__ref_stg_users_ .. [RUN]
+[0m09:07:57  25 of 25 START test unique_stg_orders_order_id ................................. [RUN]
+[0m09:07:57  22 of 25 PASS not_null_stg_orders_quantity ..................................... [[32mPASS[0m in 0.34s]
+[0m09:07:57  23 of 25 PASS not_null_stg_orders_user_id ...................................... [[32mPASS[0m in 0.31s]
+[0m09:07:57  25 of 25 PASS unique_stg_orders_order_id ....................................... [[32mPASS[0m in 0.16s]
+[0m09:07:57  24 of 25 PASS relationships_stg_orders_user_id__user_id__ref_stg_users_ ........ [[32mPASS[0m in 0.22s]
+[0m09:07:57  
+[0m09:07:57  Finished running 2 table models, 23 data tests in 0 hours 0 minutes and 3.81 seconds (3.81s).
+[0m09:07:58  
+[0m09:07:58  [33mCompleted with 1 warning:[0m
+[0m09:07:58  
+[0m09:07:58  [[33mWARNING[0m]: in test assert_users_zip_matches_state (tests/assert_users_zip_matches_state.sql)
+[0m09:07:58  [[33mWARNING[0m]: Got 49 results, configured to warn if != 0
+[0m09:07:58  
+[0m09:07:58    compiled code at target/compiled/lab_medallion/tests/assert_users_zip_matches_state.sql
+[0m09:07:58  
+[0m09:07:58  Done. PASS=24 WARN=1 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=25
+[exit=0]
+
+$ duckdb -readonly lab_medallion.duckdb -c "SELECT table_schema, table_name, table_type FROM information_schema.tables WHERE table_schema = 'main_silver' ORDER BY ALL;"
+[90m-- Loading resources from /home/onyxia/.duckdbrc
+[00m┌──────────────┬────────────┬────────────┐
+│ table_schema │ table_name │ table_type │
+│   varchar    │  varchar   │  varchar   │
+├──────────────┼────────────┼────────────┤
+│ main_silver  │ stg_orders │ BASE TABLE │
+│ main_silver  │ stg_users  │ BASE TABLE │
+└──────────────┴────────────┴────────────┘
+[exit=0]
+
+$ ls -lh lab_medallion.duckdb
+-rw-r--r-- 1 onyxia users 1.3M Nov 26 09:07 lab_medallion.duckdb
+[exit=0]
+
+$ uv run dbt build --select silver
+[0m09:08:01  Running with dbt=1.12.7
+[0m09:08:02  Registered adapter: duckdb=1.11.1
+[0m09:08:02  Unable to do partial parsing because a project config has changed
+[0m09:08:05  Found 2 models, 23 data tests, 2 seeds, 2 sources, 512 macros
+[0m09:08:05  
+[0m09:08:05  Concurrency: 4 threads (target='dev')
+[0m09:08:05  
+[0m09:08:06  1 of 25 START sql view model main_silver.stg_orders ............................ [RUN]
+[0m09:08:06  2 of 25 START sql view model main_silver.stg_users ............................. [RUN]
+[0m09:08:07  1 of 25 OK created sql view model main_silver.stg_orders ....................... [[32mOK[0m in 0.83s]
+[0m09:08:07  5 of 25 START test assert_orders_quantity_positive ............................. [RUN]
+[0m09:08:07  4 of 25 START test accepted_values_stg_orders_quantity__False__1__2__3__4__5 ... [RUN]
+[0m09:08:07  3 of 25 START test accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [RUN]
+[0m09:08:07  2 of 25 OK created sql view model main_silver.stg_users ........................ [[32mOK[0m in 0.88s]
+[0m09:08:07  6 of 25 START test not_null_stg_orders_order_id ................................ [RUN]
+[0m09:08:07  4 of 25 PASS accepted_values_stg_orders_quantity__False__1__2__3__4__5 ......... [[32mPASS[0m in 0.62s]
+[0m09:08:07  7 of 25 START test not_null_stg_orders_product ................................. [RUN]
+[0m09:08:07  6 of 25 PASS not_null_stg_orders_order_id ...................................... [[32mPASS[0m in 0.55s]
+[0m09:08:07  8 of 25 START test not_null_stg_orders_quantity ................................ [RUN]
+[0m09:08:07  5 of 25 PASS assert_orders_quantity_positive ................................... [[32mPASS[0m in 0.85s]
+[0m09:08:08  3 of 25 PASS accepted_values_stg_orders_product__bread__brioche__cookie__croissant__donut__drink  [[32mPASS[0m in 0.85s]
+[0m09:08:08  9 of 25 START test not_null_stg_orders_user_id ................................. [RUN]
+[0m09:08:08  10 of 25 START test unique_stg_orders_order_id ................................. [RUN]
+[0m09:08:08  7 of 25 PASS not_null_stg_orders_product ....................................... [[32mPASS[0m in 0.25s]
+[0m09:08:08  11 of 25 START test accepted_values_stg_users_birthdate_is_valid__False__True__False  [RUN]
+[0m09:08:08  8 of 25 PASS not_null_stg_orders_quantity ...................................... [[32mPASS[0m in 0.37s]
+[0m09:08:08  12 of 25 START test accepted_values_stg_users_sex__F__M ........................ [RUN]
+[0m09:08:08  10 of 25 PASS unique_stg_orders_order_id ....................................... [[32mPASS[0m in 0.56s]
+[0m09:08:08  13 of 25 START test assert_orders_after_user_birth ............................. [RUN]
+[0m09:08:08  9 of 25 PASS not_null_stg_orders_user_id ....................................... [[32mPASS[0m in 0.57s]
+[0m09:08:08  14 of 25 START test assert_orders_have_users ................................... [RUN]
+[0m09:08:08  12 of 25 PASS accepted_values_stg_users_sex__F__M .............................. [[32mPASS[0m in 0.46s]
+[0m09:08:08  15 of 25 START test assert_users_zip_matches_state ............................. [RUN]
+[0m09:08:08  11 of 25 PASS accepted_values_stg_users_birthdate_is_valid__False__True__False . [[32mPASS[0m in 0.62s]
+[0m09:08:08  16 of 25 START test not_null_stg_users_birthdate_is_valid ...................... [RUN]
+[0m09:08:09  13 of 25 PASS assert_orders_after_user_birth ................................... [[32mPASS[0m in 0.66s]
+[0m09:08:09  17 of 25 START test not_null_stg_users_email ................................... [RUN]
+[0m09:08:09  14 of 25 PASS assert_orders_have_users ......................................... [[32mPASS[0m in 0.69s]
+[0m09:08:09  18 of 25 START test not_null_stg_users_state ................................... [RUN]
+[0m09:08:09  15 of 25 WARN 49 assert_users_zip_matches_state ................................ [[33mWARN 49[0m in 0.68s]
+[0m09:08:09  16 of 25 PASS not_null_stg_users_birthdate_is_valid ............................ [[32mPASS[0m in 0.65s]
+[0m09:08:09  19 of 25 START test not_null_stg_users_user_id ................................. [RUN]
+[0m09:08:09  20 of 25 START test not_null_stg_users_username_normalized ..................... [RUN]
+[0m09:08:09  18 of 25 PASS not_null_stg_users_state ......................................... [[32mPASS[0m in 0.26s]
+[0m09:08:09  21 of 25 START test relationships_stg_orders_user_id__user_id__ref_stg_users_ .. [RUN]
+[0m09:08:09  17 of 25 PASS not_null_stg_users_email ......................................... [[32mPASS[0m in 0.43s]
+[0m09:08:09  22 of 25 START test relationships_stg_users_state__code__ref_states_ ........... [RUN]
+[0m09:08:09  20 of 25 PASS not_null_stg_users_username_normalized ........................... [[32mPASS[0m in 0.40s]
+[0m09:08:09  19 of 25 PASS not_null_stg_users_user_id ....................................... [[32mPASS[0m in 0.41s]
+[0m09:08:09  23 of 25 START test unique_stg_users_email ..................................... [RUN]
+[0m09:08:09  24 of 25 START test unique_stg_users_user_id ................................... [RUN]
+[0m09:08:10  21 of 25 PASS relationships_stg_orders_user_id__user_id__ref_stg_users_ ........ [[32mPASS[0m in 0.43s]
+[0m09:08:10  25 of 25 START test unique_stg_users_username_normalized ....................... [RUN]
+[0m09:08:10  22 of 25 PASS relationships_stg_users_state__code__ref_states_ ................. [[32mPASS[0m in 0.39s]
+[0m09:08:10  23 of 25 PASS unique_stg_users_email ........................................... [[32mPASS[0m in 0.39s]
+[0m09:08:10  24 of 25 PASS unique_stg_users_user_id ......................................... [[32mPASS[0m in 0.39s]
+[0m09:08:10  25 of 25 PASS unique_stg_users_username_normalized ............................. [[32mPASS[0m in 0.22s]
+[0m09:08:10  
+[0m09:08:10  Finished running 23 data tests, 2 view models in 0 hours 0 minutes and 4.38 seconds (4.38s).
+[0m09:08:10  
+[0m09:08:10  [33mCompleted with 1 warning:[0m
+[0m09:08:10  
+[0m09:08:10  [[33mWARNING[0m]: in test assert_users_zip_matches_state (tests/assert_users_zip_matches_state.sql)
+[0m09:08:10  [[33mWARNING[0m]: Got 49 results, configured to warn if != 0
+[0m09:08:10  
+[0m09:08:10    compiled code at target/compiled/lab_medallion/tests/assert_users_zip_matches_state.sql
+[0m09:08:10  
+[0m09:08:10  Done. PASS=24 WARN=1 ERROR=0 SKIP=0 NO-OP=0 REUSED=0 TOTAL=25
+[exit=0]
+
+$ ls -lh lab_medallion.duckdb
+-rw-r--r-- 1 onyxia users 780K Nov 26 09:08 lab_medallion.duckdb
+[exit=0]
+
+$ grep materialized dbt_project.yml
+      +materialized: view
+[exit=0]
+# END
